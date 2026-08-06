@@ -919,8 +919,8 @@ export class Store {
   tickets(guildId?: string, limit = 100): TicketRecord[] {
     const bounded = Math.min(Math.max(limit, 1), 1_000);
     const rows = guildId
-      ? (this.db.prepare("SELECT * FROM tickets WHERE guild_id = ? ORDER BY created_at DESC LIMIT ?").all(guildId, bounded) as TicketRow[])
-      : (this.db.prepare("SELECT * FROM tickets ORDER BY created_at DESC LIMIT ?").all(bounded) as TicketRow[]);
+      ? (this.db.prepare("SELECT * FROM tickets WHERE guild_id = ? ORDER BY created_at DESC LIMIT ?").all(guildId, bounded) as unknown as TicketRow[])
+      : (this.db.prepare("SELECT * FROM tickets ORDER BY created_at DESC LIMIT ?").all(bounded) as unknown as TicketRow[]);
     return rows.map(ticketFromRow);
   }
 
@@ -941,7 +941,7 @@ export class Store {
     this.db
       .prepare("INSERT INTO transcripts (id, ticket_id, guild_id, created_at, message_count, byte_count, sha256) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(ticket_id) DO UPDATE SET created_at = excluded.created_at, message_count = excluded.message_count, byte_count = excluded.byte_count, sha256 = excluded.sha256")
       .run(complete.id, complete.ticketId, complete.guildId, complete.createdAt, complete.messageCount, complete.byteCount, complete.sha256);
-    const row = this.db.prepare("SELECT * FROM transcripts WHERE ticket_id = ?").get(complete.ticketId) as TranscriptRow;
+    const row = this.db.prepare("SELECT * FROM transcripts WHERE ticket_id = ?").get(complete.ticketId) as unknown as TranscriptRow;
     return { id: row.id, ticketId: row.ticket_id, guildId: row.guild_id, createdAt: row.created_at, messageCount: row.message_count, byteCount: row.byte_count, sha256: row.sha256 };
   }
 
@@ -956,8 +956,8 @@ export class Store {
   warnings(guildId?: string, limit = 200): WarningRecord[] {
     const bounded = Math.min(Math.max(limit, 1), 1_000);
     const rows = guildId
-      ? (this.db.prepare("SELECT * FROM warnings WHERE guild_id = ? ORDER BY created_at DESC LIMIT ?").all(guildId, bounded) as WarningRow[])
-      : (this.db.prepare("SELECT * FROM warnings ORDER BY created_at DESC LIMIT ?").all(bounded) as WarningRow[]);
+      ? (this.db.prepare("SELECT * FROM warnings WHERE guild_id = ? ORDER BY created_at DESC LIMIT ?").all(guildId, bounded) as unknown as WarningRow[])
+      : (this.db.prepare("SELECT * FROM warnings ORDER BY created_at DESC LIMIT ?").all(bounded) as unknown as WarningRow[]);
     return rows.map(warningFromRow);
   }
 
@@ -976,8 +976,8 @@ export class Store {
   moderationCases(guildId?: string, limit = 100): ModerationCase[] {
     const bounded = Math.min(Math.max(limit, 1), 1_000);
     const rows = guildId
-      ? (this.db.prepare("SELECT * FROM moderation_cases WHERE guild_id = ? ORDER BY created_at DESC LIMIT ?").all(guildId, bounded) as CaseRow[])
-      : (this.db.prepare("SELECT * FROM moderation_cases ORDER BY created_at DESC LIMIT ?").all(bounded) as CaseRow[]);
+      ? (this.db.prepare("SELECT * FROM moderation_cases WHERE guild_id = ? ORDER BY created_at DESC LIMIT ?").all(guildId, bounded) as unknown as CaseRow[])
+      : (this.db.prepare("SELECT * FROM moderation_cases ORDER BY created_at DESC LIMIT ?").all(bounded) as unknown as CaseRow[]);
     return rows.map(caseFromRow);
   }
 
@@ -999,8 +999,8 @@ export class Store {
   incidents(guildId?: string, limit = 100): SecurityIncident[] {
     const bounded = Math.min(Math.max(limit, 1), 1_000);
     const rows = guildId
-      ? (this.db.prepare("SELECT * FROM security_incidents WHERE guild_id = ? ORDER BY created_at DESC LIMIT ?").all(guildId, bounded) as IncidentRow[])
-      : (this.db.prepare("SELECT * FROM security_incidents ORDER BY created_at DESC LIMIT ?").all(bounded) as IncidentRow[]);
+      ? (this.db.prepare("SELECT * FROM security_incidents WHERE guild_id = ? ORDER BY created_at DESC LIMIT ?").all(guildId, bounded) as unknown as IncidentRow[])
+      : (this.db.prepare("SELECT * FROM security_incidents ORDER BY created_at DESC LIMIT ?").all(bounded) as unknown as IncidentRow[]);
     return rows.map(incidentFromRow);
   }
 
@@ -1013,7 +1013,7 @@ export class Store {
   async recentAudit(limit = 100): Promise<AuditEntry[]> {
     const rows = this.db
       .prepare("SELECT id, at, actor_id, actor_name, guild_id, action, result, detail, request_id, previous_hash, entry_hash FROM audit_entries ORDER BY sequence DESC LIMIT ?")
-      .all(Math.min(Math.max(limit, 1), 500)) as AuditRow[];
+      .all(Math.min(Math.max(limit, 1), 500)) as unknown as AuditRow[];
     return rows.map(auditFromRow);
   }
 
@@ -1310,7 +1310,7 @@ export class Store {
   }
 
   private verifyAuditChain(): boolean {
-    const rows = this.db.prepare("SELECT id, at, actor_id, actor_name, guild_id, action, result, detail, request_id, previous_hash, entry_hash FROM audit_entries ORDER BY sequence ASC").all() as AuditRow[];
+    const rows = this.db.prepare("SELECT id, at, actor_id, actor_name, guild_id, action, result, detail, request_id, previous_hash, entry_hash FROM audit_entries ORDER BY sequence ASC").all() as unknown as AuditRow[];
     let expectedPrevious = ZERO_HASH;
     for (const row of rows) {
       const entry = auditFromRow(row);

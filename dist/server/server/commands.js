@@ -250,7 +250,11 @@ export class CustomCommandManager {
         });
     }
     replyPayload(reply, interaction, settings) {
-        const channelName = interaction.channel && "name" in interaction.channel ? interaction.channel.name : "channel";
+        const channelName = interaction.channel &&
+            "name" in interaction.channel &&
+            typeof interaction.channel.name === "string"
+            ? interaction.channel.name
+            : "channel";
         const values = {
             user: interaction.user.username,
             mention: `<@${interaction.user.id}>`,

@@ -1,8 +1,9 @@
 import {
   AuditLogEvent,
-  ChannelType,
   EmbedBuilder,
   GuildMember,
+  NewsChannel,
+  TextChannel,
   PermissionFlagsBits,
   type Guild,
   type Message,
@@ -259,7 +260,7 @@ export class SecurityEngine {
 
     for (const channelId of destinations) {
       const channel = await guild.channels.fetch(channelId).catch(() => undefined);
-      if (!channel || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type)) continue;
+      if (!(channel instanceof TextChannel || channel instanceof NewsChannel)) continue;
       await channel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => undefined);
     }
   }

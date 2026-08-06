@@ -347,7 +347,10 @@ function customPayload(command: CustomCommand): RESTPostAPIApplicationCommandsJS
   return { name: command.name, description: command.description, options: [] };
 }
 
-function sameDefinition(remote: RemoteCommand, payload: RESTPostAPIApplicationCommandsJSONBody): boolean {
+function sameDefinition(
+  remote: RemoteCommand,
+  payload: { name: string; description?: string; options?: unknown[] },
+): boolean {
   return remote.name === payload.name
     && (remote.description ?? "") === (payload.description ?? "")
     && JSON.stringify(remote.options ?? []) === JSON.stringify(payload.options ?? []);

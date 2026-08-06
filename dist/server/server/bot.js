@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ActionRowBuilder, ActivityType as DiscordActivityType, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, EmbedBuilder, Events, GatewayIntentBits, ForumChannel, ModalBuilder, Partials, NewsChannel, PermissionFlagsBits, StringSelectMenuBuilder, TextChannel, TextInputBuilder, TextInputStyle, } from "discord.js";
+import { ActionRowBuilder, ActivityType as DiscordActivityType, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, EmbedBuilder, Events, GatewayIntentBits, ModalBuilder, Partials, NewsChannel, PermissionFlagsBits, StringSelectMenuBuilder, TextChannel, TextInputBuilder, TextInputStyle, } from "discord.js";
 import { ARCHIVED_CONFIRMATION, FOUNDATION_BLUEPRINT, foundationNames, normalizeDiscordName, planArchivedTargets, summarizeFoundation, } from "../shared/foundation.js";
 import { ROLE_DEFINITIONS, requiredRoleKeys } from "../shared/roles.js";
 import { safeTemplate } from "../shared/validation.js";
@@ -892,12 +892,15 @@ export class LiyBot {
     }
     async handleMessageCreate(message) {
         await this.security.inspectMessage(message);
-        if (!message.guild || !message.member || message.author.bot || message.webhookId || message.deleted || !message.content)
+        if (!message.guild || !message.member || message.author.bot || message.webhookId || !message.content)
             return;
         if (!/(?:https?:\/\/|www\.|discord\.(?:gg|com\/invite)\/)/iu.test(message.content))
             return;
         const settings = this.store.getGuild(message.guild.id);
         if (!settings || !this.isPublicFoundationMessageChannel(message))
+            return;
+        const channel = message.channel;
+        if (!(channel instanceof TextChannel || channel instanceof NewsChannel))
             return;
         const allowedRoleIds = new Set([
             settings.roles.owner,
@@ -914,7 +917,7 @@ export class LiyBot {
         if (allowed)
             return;
         await message.delete().catch(() => undefined);
-        const notice = await message.channel.send({
+        const notice = await channel.send({
             content: `<@${message.author.id}> Links are only allowed here for members with **vanity (links only)** or another approved role.`,
             allowedMentions: { users: [message.author.id], parse: [] },
         }).catch(() => undefined);
@@ -928,21 +931,22 @@ export class LiyBot {
             guildId: message.guild.id,
             action: "public.link.block",
             result: "success",
-            detail: `member=${message.author.id}; channel=${message.channel.id}`,
+            detail: `member=${message.author.id}; channel=${channel.id}`,
         });
     }
     isPublicFoundationMessageChannel(message) {
-        if (!(message.channel instanceof TextChannel || message.channel instanceof NewsChannel || message.channel instanceof ForumChannel))
+        const channel = message.channel;
+        if (!(channel instanceof TextChannel || channel instanceof NewsChannel))
             return false;
-        const channelName = normalizeDiscordName(message.channel.name);
-        const parentName = message.channel.parent ? normalizeDiscordName(message.channel.parent.name) : "";
+        const channelName = normalizeDiscordName(channel.name);
+        const parentName = channel.parent ? normalizeDiscordName(channel.parent.name) : "";
         return FOUNDATION_BLUEPRINT.some((item) => {
             if (item.access !== "public" || item.kind === "category" || item.kind === "voice")
                 return false;
             if (!foundationNames(item).includes(channelName))
                 return false;
             if (!item.parentKey)
-                return !message.channel.parent;
+                return !channel.parent;
             const parent = FOUNDATION_BLUEPRINT.find((candidate) => candidate.key === item.parentKey);
             return Boolean(parent && foundationNames(parent).includes(parentName));
         });

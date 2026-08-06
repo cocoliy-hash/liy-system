@@ -1,4 +1,4 @@
-import { AuditLogEvent, ChannelType, EmbedBuilder, } from "discord.js";
+import { AuditLogEvent, EmbedBuilder, NewsChannel, TextChannel, } from "discord.js";
 import { ROLE_DEFINITIONS } from "../shared/roles.js";
 const SECURITY_COLOR = 0xf05d6f;
 const DANGEROUS_EXTENSIONS = new Set([
@@ -233,7 +233,7 @@ export class SecurityEngine {
             .setTimestamp();
         for (const channelId of destinations) {
             const channel = await guild.channels.fetch(channelId).catch(() => undefined);
-            if (!channel || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type))
+            if (!(channel instanceof TextChannel || channel instanceof NewsChannel))
                 continue;
             await channel.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(() => undefined);
         }

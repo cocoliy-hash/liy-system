@@ -956,18 +956,21 @@ export class LiyBot {
   }
 
   private isPublicFoundationMessageChannel(message: Message): boolean {
-    if (!(message.channel instanceof TextChannel || message.channel instanceof NewsChannel)) return false;
-    const channelName = normalizeDiscordName(message.channel.name);
-    const parentName = message.channel.parent ? normalizeDiscordName(message.channel.parent.name) : "";
+    const channel = message.channel;
+    if (!(channel instanceof TextChannel || channel instanceof NewsChannel)) return false;
+
+    const channelName = normalizeDiscordName(channel.name);
+    const parentName = channel.parent ? normalizeDiscordName(channel.parent.name) : "";
+
     return FOUNDATION_BLUEPRINT.some((item) => {
       if (item.access !== "public" || item.kind === "category" || item.kind === "voice") return false;
       if (!foundationNames(item).includes(channelName)) return false;
-      if (!item.parentKey) return !message.channel.parent;
+      if (!item.parentKey) return !channel.parent;
+
       const parent = FOUNDATION_BLUEPRINT.find((candidate) => candidate.key === item.parentKey);
       return Boolean(parent && foundationNames(parent).includes(parentName));
     });
   }
-
   private async handleMessageDelete(message: Message | import("discord.js").PartialMessage): Promise<void> {
     if (!message.guild || message.author?.bot) return;
     const settings = this.store.getGuild(message.guild.id);
