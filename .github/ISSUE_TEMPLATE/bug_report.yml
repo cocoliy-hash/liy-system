@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: Liy System version
-      placeholder: 3.9.0
+      placeholder: 3.10.0
     validations:
       required: true
 

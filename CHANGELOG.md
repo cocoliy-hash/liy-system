@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.10.0 — 2026-08-06
+
+- Rebuilt the dashboard visual system around a strict black-and-white palette.
+- Removed purple gradients, colored glows and decorative background effects.
+- Reduced page-header height and overall vertical spacing.
+- Fixed the custom command studio width so the editor no longer starts after a large empty area.
+- Tightened side navigation, panels, forms and action bars for better information density.
+- Improved responsive behavior for narrower desktop and mobile layouts.
+
 This file records public releases. Older internal builds were not maintained as public releases, so the public history starts with 3.7.0.
 
 ## 3.9.0 — 2026-08-06

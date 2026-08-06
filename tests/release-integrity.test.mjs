@@ -13,7 +13,7 @@ async function names(directory) {
 test("release metadata uses one version", async () => {
   const packageJson = JSON.parse(await read("package.json"));
   const lock = JSON.parse(await read("package-lock.json"));
-  assert.equal(packageJson.version, "3.9.0");
+  assert.equal(packageJson.version, "3.10.0");
   assert.equal(lock.version, packageJson.version);
   assert.equal(lock.packages[""].version, packageJson.version);
 });

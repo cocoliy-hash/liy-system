@@ -263,7 +263,7 @@ function render() {
 
 function pageHeader(eyebrow, title, description) {
   const current = currentPageMeta();
-  return `<header class="page-header"><div class="page-icon">${icon(current.icon)}</div><div class="page-heading"><span class="eyebrow">${esc(eyebrow)}</span><h1>${esc(title)}</h1><p>${esc(description)}</p></div><div class="page-header-meta"><span>${icon("shield")}Protected workspace</span><small>v3.9.0</small></div></header>`;
+  return `<header class="page-header"><div class="page-icon">${icon(current.icon)}</div><div class="page-heading"><span class="eyebrow">${esc(eyebrow)}</span><h1>${esc(title)}</h1><p>${esc(description)}</p></div><div class="page-header-meta"><span>${icon("shield")}Protected workspace</span><small>v3.10.0</small></div></header>`;
 }
 function sectionTitle(title, description, action = "") { return `<div class="section-title"><div><h3>${esc(title)}</h3><p>${esc(description)}</p></div>${action}</div>`; }
 function metric(iconName, label, value, meta, tone = "") { return `<article class="metric-card ${tone}"><div class="metric-card-head"><div class="metric-icon">${icon(iconName)}</div><span>${esc(label)}</span></div><strong>${esc(value)}</strong><small>${esc(meta)}</small><i class="metric-glow"></i></article>`; }
