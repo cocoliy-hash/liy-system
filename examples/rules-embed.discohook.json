@@ -1,0 +1,14 @@
+{
+  "content": null,
+  "embeds": [
+    {
+      "title": "Community Rules",
+      "description": "**1 · Respect people**\nNo harassment, hate speech, threats or targeted provocation.\n\n**2 · Keep it safe**\nNo scams, malware, phishing, doxxing or illegal content.\n\n**3 · No spam or disruption**\nAvoid flooding, excessive pings, unsolicited advertising and raid behaviour.\n\n**4 · Use channels properly**\nFollow channel topics and reasonable staff instructions.\n\n**5 · Protect privacy**\nDo not share private messages, credentials or personal information without permission.\n\n**6 · Follow Discord rules**\nDiscord Terms and Community Guidelines always apply.",
+      "color": 9137406,
+      "footer": {
+        "text": "Respect the space · Protect each other · Use common sense"
+      }
+    }
+  ],
+  "attachments": []
+}

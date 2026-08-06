@@ -1,0 +1,48 @@
+{
+  "name": "liy-system",
+  "version": "3.7.0",
+  "description": "Self-hosted Discord operations bot with an OAuth dashboard, moderation tools, server setup and custom slash commands.",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22.13.0 <27"
+  },
+  "keywords": [
+    "discord",
+    "discord-bot",
+    "dashboard",
+    "moderation",
+    "slash-commands",
+    "self-hosted"
+  ],
+  "scripts": {
+    "start": "node src/index.js",
+    "start:compiled": "node dist/server/server/index.js",
+    "build": "node scripts/build.mjs",
+    "build:server": "node scripts/build-server.mjs",
+    "build:dashboard": "node scripts/copy-dashboard.mjs",
+    "typecheck": "node scripts/typecheck.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "npm run typecheck && npm run build && npm test && npm run smoke",
+    "doctor": "node scripts/doctor.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "backup:decrypt": "node scripts/decrypt-backup.mjs"
+  },
+  "dependencies": {
+    "@ngrok/ngrok": "^1.7.0",
+    "cookie-parser": "^1.4.7",
+    "discord.js": "^14.27.0",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.6.1",
+    "helmet": "^8.3.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "1.4.10",
+    "@types/express": "5.0.6",
+    "@types/node": "22.19.17",
+    "typescript": "5.8.3"
+  }
+}
