@@ -266,8 +266,13 @@ export class CustomCommandManager {
   }
 
   private replyPayload(reply: CustomCommandReply, interaction: ChatInputCommandInteraction, settings: GuildSettings) {
-    const channelName = interaction.channel && "name" in interaction.channel ? interaction.channel.name : "channel";
-    const values = {
+    const channelName =
+      interaction.channel &&
+      "name" in interaction.channel &&
+      typeof interaction.channel.name === "string"
+        ? interaction.channel.name
+        : "channel";
+    const values: Record<string, string> = {
       user: interaction.user.username,
       mention: `<@${interaction.user.id}>`,
       server: interaction.guild!.name,

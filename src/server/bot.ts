@@ -913,11 +913,15 @@ export class LiyBot {
 
   private async handleMessageCreate(message: Message): Promise<void> {
     await this.security.inspectMessage(message);
-    if (!message.guild || !message.member || message.author.bot || message.webhookId || message.deleted || !message.content) return;
+    if (!message.guild || !message.member || message.author.bot || message.webhookId || !message.content) return;
     if (!/(?:https?:\/\/|www\.|discord\.(?:gg|com\/invite)\/)/iu.test(message.content)) return;
 
     const settings = this.store.getGuild(message.guild.id);
     if (!settings || !this.isPublicFoundationMessageChannel(message)) return;
+
+    const channel = message.channel;
+    if (!(channel instanceof TextChannel || channel instanceof NewsChannel)) return;
+
     const allowedRoleIds = new Set([
       settings.roles.owner,
       settings.roles.manager,
@@ -933,7 +937,7 @@ export class LiyBot {
     if (allowed) return;
 
     await message.delete().catch(() => undefined);
-    const notice = await message.channel.send({
+    const notice = await channel.send({
       content: `<@${message.author.id}> Links are only allowed here for members with **vanity (links only)** or another approved role.`,
       allowedMentions: { users: [message.author.id], parse: [] },
     }).catch(() => undefined);
@@ -947,12 +951,12 @@ export class LiyBot {
       guildId: message.guild.id,
       action: "public.link.block",
       result: "success",
-      detail: `member=${message.author.id}; channel=${message.channel.id}`,
+      detail: `member=${message.author.id}; channel=${channel.id}`,
     });
   }
 
   private isPublicFoundationMessageChannel(message: Message): boolean {
-    if (!(message.channel instanceof TextChannel || message.channel instanceof NewsChannel || message.channel instanceof ForumChannel)) return false;
+    if (!(message.channel instanceof TextChannel || message.channel instanceof NewsChannel)) return false;
     const channelName = normalizeDiscordName(message.channel.name);
     const parentName = message.channel.parent ? normalizeDiscordName(message.channel.parent.name) : "";
     return FOUNDATION_BLUEPRINT.some((item) => {
