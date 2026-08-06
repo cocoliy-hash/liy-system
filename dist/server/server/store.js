@@ -29,7 +29,7 @@ function defaultGuild(id, label, ownerRoleId, staffRoleId, configuredRoles = {})
         staffRoleId,
         roles,
         autoRole: {
-            enabled: false,
+            enabled: Boolean(roles.member),
             roleId: roles.member,
             delaySeconds: 2,
         },
@@ -140,7 +140,7 @@ function defaultGuild(id, label, ownerRoleId, staffRoleId, configuredRoles = {})
                     enabled: true,
                     channelId: demo ? demoChannel("0100") : "",
                     title: `Welcome to ${serverLabel}`,
-                    description: "Glad to have you here.\n\nRead `#rules`, use `#chat` for conversation and `#cmds` for bot commands. Important announcements are posted in `#news`.\n\nKeep it respectful, stay safe and enjoy the server.",
+                    description: "Glad to have you here.\n\nRead `#rules`, use `#chat` for conversation, `#cmds` for bot commands and `#help` for support. Releases are posted in `#chlog`.\n\nKeep it respectful, stay safe and enjoy the server.",
                     color: "#8B5CF6",
                     footerText: "Liy System · Welcome",
                     thumbnailUrl: "",
@@ -152,7 +152,7 @@ function defaultGuild(id, label, ownerRoleId, staffRoleId, configuredRoles = {})
                     enabled: true,
                     channelId: demo ? demoChannel("0114") : "",
                     title: "Bot Commands",
-                    description: "**General**\n`/help` — show commands available to you\n`/server` — show a compact server overview\n\n**Moderation**\n`/clear` · `/timeout` · `/warn` · `/warnings` · `/kick` · `/ban` · `/unban` · `/lock` · `/unlock` · `/slowmode`\n\nOnly members with the required Discord role can use moderation commands.",
+                    description: "**General**\n`/help` — show commands available to you\n`/server` — show a compact server overview\n\n**Moderation**\n`/clear` · `/timeout` · `/warn` · `/warnings` · `/kick` · `/ban` · `/unban` · `/jail` · `/unjail` · `/lock` · `/unlock` · `/slowmode`\n\nOnly members with the required Discord role can use moderation commands.",
                     color: "#8B5CF6",
                     footerText: "Commands are permission-aware",
                     thumbnailUrl: "",
@@ -187,8 +187,8 @@ function defaultGuild(id, label, ownerRoleId, staffRoleId, configuredRoles = {})
                     key: "status",
                     enabled: true,
                     channelId: demo ? demoChannel("0118") : "",
-                    title: "Hosted Service Status",
-                    description: "Current hosted-service availability and incidents are posted here.\n\n**Operational** — services are running normally.\n**Degraded** — some functions may be slower or unavailable.\n**Maintenance** — planned work is in progress.",
+                    title: "Liy System Status",
+                    description: "Bot availability, planned maintenance and restart notices are posted here.\n\n**Operational** — the bot and dashboard are available.\n**Degraded** — some functions may be delayed.\n**Maintenance** — planned work is in progress.",
                     color: "#22C55E",
                     footerText: "Managed through Liy System",
                     thumbnailUrl: "",
@@ -196,16 +196,16 @@ function defaultGuild(id, label, ownerRoleId, staffRoleId, configuredRoles = {})
                     timestamp: true,
                 },
                 {
-                    key: "restarts",
+                    key: "repo",
                     enabled: true,
-                    channelId: demo ? demoChannel("0119") : "",
-                    title: "Restarts & Maintenance",
-                    description: "Planned restarts and maintenance windows are announced here. Include the affected service, expected start time, estimated duration and completion status.",
-                    color: "#F59E0B",
-                    footerText: "Maintenance notices",
+                    channelId: demo ? demoChannel("0107") : "",
+                    title: "Liy System on GitHub",
+                    description: "Source code, releases and technical documentation are published in this channel. Use GitHub issues for reproducible bugs and feature requests.",
+                    color: "#22D3EE",
+                    footerText: "Open source · Self-hosted",
                     thumbnailUrl: "",
                     imageUrl: "",
-                    timestamp: true,
+                    timestamp: false,
                 },
             ],
         },
@@ -213,7 +213,7 @@ function defaultGuild(id, label, ownerRoleId, staffRoleId, configuredRoles = {})
 }
 function initialConfig() {
     return {
-        version: 9,
+        version: 11,
         presence: {
             status: "dnd",
             rotationEnabled: true,
@@ -242,6 +242,8 @@ function normalizeConfig(raw) {
         const roles = {
             ...fallback.roles,
             ...existingRoles,
+            booster: existingRoles.booster || fallback.roles.booster,
+            premium: "",
             owner: existingRoles.owner || existing.ownerRoleId || fallback.roles.owner,
             staff: existingRoles.staff || existing.staffRoleId || fallback.roles.staff,
         };
@@ -275,7 +277,7 @@ function normalizeConfig(raw) {
                 : defaults.presence.activities,
         };
     return {
-        version: 9,
+        version: 11,
         presence,
         guilds,
     };
@@ -361,10 +363,18 @@ export class CommandRevisionConflictError extends Error {
         this.name = "CommandRevisionConflictError";
     }
 }
-function customCommandFromRow(row) {
+function migrateCommandRoleKeys(keys) {
+    return [...new Set(keys.map((key) => key === "premium" ? "booster" : key))];
+}
+function migrateCustomCommandInput(input) {
     return {
-        id: row.id,
-        guildId: row.guild_id,
+        ...input,
+        access: { ...input.access, roleKeys: migrateCommandRoleKeys(input.access.roleKeys) },
+        rules: input.rules.map((rule) => ({ ...rule, roleKeys: migrateCommandRoleKeys(rule.roleKeys) })),
+    };
+}
+function customCommandFromRow(row) {
+    const migrated = migrateCustomCommandInput({
         name: row.name,
         description: row.description,
         enabled: Boolean(row.enabled),
@@ -374,6 +384,11 @@ function customCommandFromRow(row) {
         rules: JSON.parse(row.rules_json),
         fallback: JSON.parse(row.fallback_json),
         access: JSON.parse(row.access_json),
+    });
+    return {
+        id: row.id,
+        guildId: row.guild_id,
+        ...migrated,
         discordCommandId: row.discord_command_id ?? undefined,
         published: Boolean(row.published),
         syncState: row.sync_state,
@@ -403,7 +418,7 @@ function customCommandFromPublishedSnapshot(row) {
     if (!row.published || !row.published_payload_json)
         return undefined;
     try {
-        const publishedInput = JSON.parse(row.published_payload_json);
+        const publishedInput = migrateCustomCommandInput(JSON.parse(row.published_payload_json));
         return { ...customCommandFromRow(row), ...publishedInput, published: true };
     }
     catch {
@@ -458,6 +473,36 @@ export class Store {
     getGuild(guildId) {
         const guild = this.config.guilds.find((entry) => entry.id === guildId);
         return guild ? structuredClone(guild) : undefined;
+    }
+    getJailAssignment(guildId, memberId) {
+        const row = this.db.prepare("SELECT * FROM jail_assignments WHERE guild_id = ? AND member_id = ?").get(guildId, memberId);
+        if (!row)
+            return undefined;
+        return {
+            guildId: row.guild_id,
+            memberId: row.member_id,
+            removedRoleIds: JSON.parse(row.removed_role_ids_json),
+            overwriteSnapshots: JSON.parse(row.overwrite_snapshots_json),
+            actorId: row.actor_id,
+            reason: row.reason,
+            jailedAt: row.jailed_at,
+        };
+    }
+    saveJailAssignment(assignment) {
+        this.db.prepare(`
+      INSERT INTO jail_assignments (
+        guild_id, member_id, removed_role_ids_json, overwrite_snapshots_json, actor_id, reason, jailed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(guild_id, member_id) DO UPDATE SET
+        removed_role_ids_json = excluded.removed_role_ids_json,
+        overwrite_snapshots_json = excluded.overwrite_snapshots_json,
+        actor_id = excluded.actor_id,
+        reason = excluded.reason,
+        jailed_at = excluded.jailed_at
+    `).run(assignment.guildId, assignment.memberId, JSON.stringify(assignment.removedRoleIds), JSON.stringify(assignment.overwriteSnapshots), assignment.actorId, assignment.reason, assignment.jailedAt);
+    }
+    deleteJailAssignment(guildId, memberId) {
+        this.db.prepare("DELETE FROM jail_assignments WHERE guild_id = ? AND member_id = ?").run(guildId, memberId);
     }
     async updateWelcome(guildId, patch) {
         return this.updateGuild(guildId, (guild) => {
@@ -944,6 +989,16 @@ export class Store {
         resolved_by TEXT
       );
       CREATE INDEX IF NOT EXISTS incidents_guild_status ON security_incidents(guild_id, status, created_at DESC);
+      CREATE TABLE IF NOT EXISTS jail_assignments (
+        guild_id TEXT NOT NULL,
+        member_id TEXT NOT NULL,
+        removed_role_ids_json TEXT NOT NULL,
+        overwrite_snapshots_json TEXT NOT NULL,
+        actor_id TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        jailed_at TEXT NOT NULL,
+        PRIMARY KEY (guild_id, member_id)
+      );
       CREATE TABLE IF NOT EXISTS custom_commands (
         id TEXT PRIMARY KEY,
         guild_id TEXT NOT NULL,
@@ -1004,7 +1059,7 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS oauth_states_expiry ON oauth_states(expires_at);
     `);
-        this.db.prepare("INSERT INTO app_meta (key, value) VALUES ('schema_version', '4') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+        this.db.prepare("INSERT INTO app_meta (key, value) VALUES ('schema_version', '5') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
     }
     async loadConfig() {
         const row = this.db.prepare("SELECT payload FROM app_config WHERE id = 1").get();

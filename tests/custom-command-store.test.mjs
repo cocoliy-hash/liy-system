@@ -60,3 +60,21 @@ test("custom commands support revision-safe CRUD and sync state", async () => {
     store.close();
   }
 });
+
+test("legacy premium command rules are read as Server Booster rules", async () => {
+  const store = new Store(":memory:");
+  await store.init();
+  try {
+    const guildId = store.getConfig().guilds[0].id;
+    const legacy = store.createCustomCommand(guildId, {
+      ...input,
+      name: "booster-info",
+      access: { everyone: false, roleKeys: ["premium"], channelIds: [] },
+      rules: [{ roleKeys: ["premium"], channelIds: [], reply }],
+    });
+    assert.deepEqual(store.getCustomCommand(legacy.id)?.access.roleKeys, ["booster"]);
+    assert.deepEqual(store.getCustomCommand(legacy.id)?.rules[0]?.roleKeys, ["booster"]);
+  } finally {
+    store.close();
+  }
+});

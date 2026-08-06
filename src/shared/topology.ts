@@ -2,18 +2,13 @@ import type { ArchivedCleanupTarget } from "./types.js";
 
 export type TopologyResourceKind = "category" | "text" | "announcement" | "forum" | "voice";
 export type TopologyResourceAccess =
-  | "public"
-  | "read-only"
+  | "start"
+  | "liy"
   | "developer"
-  | "moderation"
-  | "premium"
-  | "hosted"
-  | "jailed"
-  | "team"
-  | "tickets"
-  | "logs"
-  | "security"
-  | "transcripts";
+  | "hub"
+  | "booster"
+  | "operations"
+  | "jailed";
 
 export interface ChannelTopologyItem {
   key: string;
@@ -26,45 +21,37 @@ export interface ChannelTopologyItem {
 }
 
 export const CHANNEL_TOPOLOGY: readonly ChannelTopologyItem[] = [
-  { key: "welcome", name: "welc", kind: "text", access: "read-only", topic: "Short welcome messages from Liy System.", aliases: ["welcome"] },
-  { key: "rules", name: "rules", kind: "text", access: "read-only", topic: "Server rules and essential information." },
-  { key: "moderatorOnly", name: "staff-only", kind: "text", access: "moderation", topic: "Private coordination for trusted operators.", aliases: ["moderator-only", "mod-only"] },
+  { key: "start", name: "start", kind: "category", access: "start" },
+  { key: "welcome", name: "welc", kind: "text", access: "start", parentKey: "start", topic: "Short welcome messages from Liy System.", aliases: ["welcome"] },
+  { key: "rules", name: "rules", kind: "text", access: "start", parentKey: "start", topic: "Server rules and essential information." },
+
+  { key: "liy", name: "liy", kind: "category", access: "liy" },
+  { key: "news", name: "news", kind: "announcement", access: "liy", parentKey: "liy", topic: "Official server news and announcements." },
+  { key: "changelog", name: "chlog", kind: "announcement", access: "liy", parentKey: "liy", topic: "Bot and dashboard release notes.", aliases: ["changelog", "release-notes"] },
+  { key: "repo", name: "repo", kind: "text", access: "liy", parentKey: "liy", topic: "GitHub repository, releases and development links.", aliases: ["reps", "github"] },
+  { key: "status", name: "status", kind: "text", access: "liy", parentKey: "liy", topic: "Bot availability, maintenance and restart notices.", aliases: ["bot-status", "restarts"] },
 
   { key: "dev", name: "dev", kind: "category", access: "developer" },
-  { key: "testing", name: "testing", kind: "text", access: "developer", parentKey: "dev", topic: "Private bot and integration testing." },
+  { key: "config", name: "cfg", kind: "text", access: "developer", parentKey: "dev", topic: "Private non-secret development configuration notes.", aliases: ["configs", "config"] },
+  { key: "testing", name: "test", kind: "text", access: "developer", parentKey: "dev", topic: "Private bot and command testing.", aliases: ["testing"] },
 
-  { key: "updates", name: "updates", kind: "category", access: "public" },
-  { key: "news", name: "news", kind: "announcement", access: "read-only", parentKey: "updates", topic: "Official server news and announcements." },
-  { key: "miscUpdates", name: "misc-updates", kind: "text", access: "read-only", parentKey: "updates", topic: "Small service and community updates." },
-  { key: "changelog", name: "changelog", kind: "announcement", access: "read-only", parentKey: "updates", topic: "Product and system changes." },
-  { key: "getToken", name: "access", kind: "text", access: "public", parentKey: "updates", topic: "Access requests and related commands.", aliases: ["get-tkn", "get-token"] },
-  { key: "getHosted", name: "hosting", kind: "text", access: "public", parentKey: "updates", topic: "Hosting access and onboarding.", aliases: ["get-hosted"] },
+  { key: "hub", name: "hub", kind: "category", access: "hub", aliases: ["chill", "community"] },
+  { key: "chat", name: "chat", kind: "text", access: "hub", parentKey: "hub", topic: "Main community chat." },
+  { key: "commands", name: "cmds", kind: "text", access: "hub", parentKey: "hub", topic: "Bot commands and automated responses.", aliases: ["commands", "bot-commands"] },
+  { key: "help", name: "help", kind: "forum", access: "hub", parentKey: "hub", topic: "Installation, dashboard and bot support." },
+  { key: "voice", name: "vc", kind: "voice", access: "hub", parentKey: "hub", aliases: ["lounge"] },
 
-  { key: "support", name: "support", kind: "category", access: "public" },
-  { key: "reps", name: "reps", kind: "text", access: "public", parentKey: "support", topic: "Community reputation and completed-service feedback." },
-  { key: "boosts", name: "boosts", kind: "text", access: "read-only", parentKey: "support", topic: "Server boost information and acknowledgements." },
+  { key: "boost", name: "boost", kind: "category", access: "booster", aliases: ["premium", "booster", "supporters"] },
+  { key: "boostChat", name: "p-chat", kind: "text", access: "booster", parentKey: "boost", topic: "Private chat for active Server Boosters.", aliases: ["chat", "booster-chat"] },
 
-  { key: "chill", name: "chill", kind: "category", access: "public" },
-  { key: "chat", name: "chat", kind: "text", access: "public", parentKey: "chill", topic: "Main community chat." },
-  { key: "commands", name: "cmds", kind: "text", access: "public", parentKey: "chill", topic: "Bot commands and automated responses.", aliases: ["commands"] },
-  { key: "voice", name: "vc", kind: "voice", access: "public", parentKey: "chill" },
-
-  { key: "premium", name: "premium", kind: "category", access: "premium" },
-  { key: "premiumChat", name: "chat", kind: "text", access: "premium", parentKey: "premium", topic: "Private chat for the premium role." },
-
-  { key: "hosted", name: "hosted", kind: "category", access: "hosted" },
-  { key: "hostedStatus", name: "status", kind: "text", access: "hosted", parentKey: "hosted", topic: "Hosted service status updates." },
-  { key: "hostedRestarts", name: "restarts", kind: "text", access: "hosted", parentKey: "hosted", topic: "Hosted restart notices and requests." },
-
-  { key: "logCategory", name: "logs", kind: "category", access: "logs" },
-  { key: "antiNukeLogs", name: "antinuke-logs", kind: "text", access: "security", parentKey: "logCategory", topic: "Destructive-action and anti-nuke alerts.", aliases: ["anti-nuke-logs"] },
-  { key: "antiRaidLogs", name: "antiraid-logs", kind: "text", access: "security", parentKey: "logCategory", topic: "Join burst and anti-raid alerts.", aliases: ["anti-raid-logs"] },
-  { key: "jailLogs", name: "jail-logs", kind: "text", access: "logs", parentKey: "logCategory", topic: "Jail assignments, releases and containment actions." },
-  { key: "modlogs", name: "modlogs", kind: "text", access: "logs", parentKey: "logCategory", topic: "Moderation command cases." },
-  { key: "logs", name: "logs", kind: "text", access: "logs", parentKey: "logCategory", topic: "General member and message events." },
+  { key: "ops", name: "ops", kind: "category", access: "operations", aliases: ["control", "logs"] },
+  { key: "modOnly", name: "mod-only", kind: "text", access: "operations", parentKey: "ops", topic: "Private moderation coordination.", aliases: ["moderator-only", "staff-only"] },
+  { key: "modLog", name: "mod-log", kind: "text", access: "operations", parentKey: "ops", topic: "Moderation cases and actions.", aliases: ["modlogs", "moderation-log"] },
+  { key: "securityLog", name: "sec-log", kind: "text", access: "operations", parentKey: "ops", topic: "Anti-raid, anti-nuke and security incidents.", aliases: ["security-log", "antinuke-logs", "antiraid-logs", "anti-nuke-logs", "anti-raid-logs"] },
+  { key: "botLog", name: "bot-log", kind: "text", access: "operations", parentKey: "ops", topic: "Bot runtime, member and system events.", aliases: ["logs", "bot-logs"] },
 
   { key: "jail", name: "jail", kind: "category", access: "jailed" },
-  { key: "jailed", name: "jailed", kind: "text", access: "jailed", parentKey: "jail", topic: "Restricted channel visible to jailed members and operators." },
+  { key: "jailed", name: "jailed", kind: "text", access: "jailed", parentKey: "jail", topic: "Restricted channel for contained members and moderators." },
 ] as const;
 
 export const ARCHIVED_CONFIRMATION = "DELETE ARCHIVED" as const;

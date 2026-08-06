@@ -191,10 +191,10 @@ export const customEmbedMessageSchema = z
 
 const customCommandRoleKey = z.enum([
   "owner", "manager", "developer", "admin", "quarantine",
-  "premium", "hosted", "vanity", "tag", "member",
+  "booster", "premium", "hosted", "vanity", "tag", "member",
 ]);
 const allowedCommandVariables = new Set(["user", "mention", "server", "channel", "memberCount"]);
-const builtInCommandNames = new Set(["help", "server", "clear", "timeout", "warn", "warnings", "kick", "ban", "unban", "lock", "unlock", "slowmode"]);
+const builtInCommandNames = new Set(["help", "server", "clear", "timeout", "warn", "warnings", "kick", "ban", "unban", "jail", "unjail", "lock", "unlock", "slowmode", "setup-status"]);
 
 function hasOnlyKnownCommandVariables(value: string): boolean {
   return [...value.matchAll(/\{([a-zA-Z]+)\}/g)].every((match) => allowedCommandVariables.has(match[1] ?? ""));
@@ -328,6 +328,12 @@ export const loggingPatchSchema = z
   })
   .strict();
 
+
+export const serverSetupApplySchema = z.object({
+  confirmation: z.literal("APPLY PERMISSIONS"),
+  fingerprint: z.string().regex(/^[0-9a-f]{64}$/i, "Refresh the setup preview before applying permissions."),
+}).strict();
+
 export const archivedCleanupSchema = z
   .object({
     confirmation: z.literal("DELETE ARCHIVED"),
@@ -379,7 +385,7 @@ export const presencePatchSchema = z
     });
   });
 
-const serverContentKey = z.enum(["welcome", "commands", "news", "changelog", "status", "restarts"]);
+const serverContentKey = z.enum(["welcome", "commands", "news", "changelog", "repo", "status"]);
 const serverContentMessageSchema = z.object({
   key: serverContentKey,
   enabled: z.boolean(),
@@ -416,9 +422,10 @@ export const roleAssignmentsSchema = z
     staff: optionalSnowflake,
     helper: optionalSnowflake,
     quarantine: snowflake,
-    member: optionalSnowflake,
-    serviceBot: optionalSnowflake,
+    member: snowflake,
+    serviceBot: snowflake,
     media: optionalSnowflake,
+    booster: optionalSnowflake,
     premium: optionalSnowflake,
     hosted: optionalSnowflake,
     vanity: optionalSnowflake,

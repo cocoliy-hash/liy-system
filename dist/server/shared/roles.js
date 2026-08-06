@@ -4,18 +4,13 @@
  * cannot be reassigned safely and must never grant dashboard access.
  */
 export const ROLE_DEFINITIONS = [
-    { key: "owner", label: "Owner", description: "Full dashboard, structure, security and backup control.", access: "owner", required: true },
-    { key: "manager", label: "Manager", description: "Day-to-day server operations below the owner.", access: "manager", required: true },
-    { key: "developer", label: "Developer", description: "Bot settings, embeds, rules and technical workspace access.", access: "developer", required: true },
-    { key: "admin", label: "Admin", description: "Optional moderation and community administration access.", access: "admin", required: false },
-    { key: "serviceBot", label: "Service Bot", description: "Optional role for non-integration service bots. Never grants dashboard access.", required: false },
-    { key: "media", label: "Media", description: "Optional identity role without dashboard or moderation access.", required: false },
-    { key: "premium", label: "Premium", description: "Unlocks the private premium category only.", required: false },
-    { key: "hosted", label: "Hosted", description: "Unlocks hosted service status and restart channels only.", required: false },
-    { key: "vanity", label: "Links", description: "Restricted utility role for members allowed to post links.", required: false },
-    { key: "tag", label: "Files", description: "Restricted utility role for members allowed to attach files.", required: false },
-    { key: "quarantine", label: "Quarantine", description: "Containment role used by raid and anti-abuse protection.", required: true },
-    { key: "member", label: "Member", description: "Optional regular-member role. Never grants dashboard access.", required: false },
+    { key: "owner", label: "liy", description: "Server owner. Full dashboard, setup, security and backup control.", access: "owner", required: true },
+    { key: "manager", label: "mods", description: "Moderation, tickets, jail controls and day-to-day operations.", access: "manager", required: true },
+    { key: "developer", label: "devs", description: "Bot settings, commands, embeds and the private development workspace.", access: "developer", required: true },
+    { key: "serviceBot", label: "bot", description: "Manual role for service bots. Used only for controlled channel access.", required: true },
+    { key: "member", label: "member", description: "Automatic community access role assigned after the join security check.", required: true },
+    { key: "quarantine", label: "jailed", description: "Containment role. Members are isolated with member-specific channel denies.", required: true },
+    { key: "booster", label: "booster", description: "Discord-managed Server Booster role, detected automatically during setup.", required: false },
 ];
 export const ACCESS_PRECEDENCE = [
     "owner",
@@ -56,6 +51,7 @@ export const EMPTY_ROLE_ASSIGNMENTS = {
     member: "",
     serviceBot: "",
     media: "",
+    booster: "",
     premium: "",
     hosted: "",
     vanity: "",

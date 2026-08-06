@@ -7,6 +7,7 @@ import { runtime } from "./config.js";
 import { CustomCommandManager } from "./commands.js";
 import { accessForRoleIds, authorityFor, can, clearLimit, primaryLevel, timeoutLimitMinutes } from "./permissions.js";
 import { SecurityEngine } from "./security.js";
+import { ServerSetupManager } from "./setup.js";
 const BRAND_ACCENT = 0x8b5cf6;
 const cooldowns = new Map();
 const TICKET_ROUTE_PREFIX = {
@@ -34,6 +35,9 @@ const COMMAND_CAPABILITIES = {
     kick: "moderation.kick",
     ban: "moderation.ban",
     unban: "moderation.ban",
+    jail: "moderation.jail",
+    unjail: "moderation.jail",
+    "setup-status": "settings.setup",
     lock: "moderation.channels",
     unlock: "moderation.channels",
     slowmode: "moderation.channels",
@@ -43,6 +47,7 @@ export class LiyBot {
     client;
     security;
     customCommands;
+    serverSetup;
     closingTickets = new Set();
     archivedCleanupRuns = new Set();
     startedAt = Date.now();
@@ -55,7 +60,10 @@ export class LiyBot {
             partials: [Partials.Channel, Partials.Message, Partials.GuildMember],
             allowedMentions: { parse: [], repliedUser: false },
         });
-        this.security = new SecurityEngine(store);
+        this.serverSetup = new ServerSetupManager(store, this.client);
+        this.security = new SecurityEngine(store, async (member, reason) => {
+            await this.serverSetup.jailMember(member, this.client.user?.id ?? "bot", this.client.user?.tag ?? "Liy System", reason);
+        });
         this.customCommands = new CustomCommandManager(store, this.client);
         this.attachListeners();
     }
@@ -114,37 +122,31 @@ export class LiyBot {
     async channels(guildId) {
         if (runtime.demoMode) {
             return [
-                { id: "100000000000000100", name: "welc", type: "text" },
-                { id: "100000000000000101", name: "rules", type: "text" },
-                { id: "100000000000000102", name: "staff-only", type: "text" },
-                { id: "100000000000000103", name: "dev", type: "category" },
-                { id: "100000000000000104", name: "testing", type: "text", parentName: "dev" },
-                { id: "100000000000000105", name: "updates", type: "category" },
-                { id: "100000000000000106", name: "news", type: "text", parentName: "updates" },
-                { id: "100000000000000107", name: "misc-updates", type: "text", parentName: "updates" },
-                { id: "100000000000000108", name: "changelog", type: "text", parentName: "updates" },
-                { id: "100000000000000109", name: "access", type: "text", parentName: "updates" },
-                { id: "100000000000000110", name: "hosting", type: "text", parentName: "updates" },
-                { id: "100000000000000111", name: "support", type: "category" },
-                { id: "100000000000000112", name: "reps", type: "text", parentName: "support" },
-                { id: "100000000000000113", name: "boosts", type: "text", parentName: "support" },
-                { id: "100000000000000114", name: "chill", type: "category" },
-                { id: "100000000000000115", name: "chat", type: "text", parentName: "chill" },
-                { id: "100000000000000116", name: "cmds", type: "text", parentName: "chill" },
-                { id: "100000000000000118", name: "vc", type: "voice", parentName: "chill" },
-                { id: "100000000000000119", name: "premium", type: "category" },
-                { id: "100000000000000120", name: "chat", type: "text", parentName: "premium" },
-                { id: "100000000000000121", name: "hosted", type: "category" },
-                { id: "100000000000000122", name: "status", type: "text", parentName: "hosted" },
-                { id: "100000000000000123", name: "restarts", type: "text", parentName: "hosted" },
-                { id: "100000000000000124", name: "logs", type: "category" },
-                { id: "100000000000000125", name: "antinuke-logs", type: "text", parentName: "logs" },
-                { id: "100000000000000126", name: "antiraid-logs", type: "text", parentName: "logs" },
-                { id: "100000000000000127", name: "jail-logs", type: "text", parentName: "logs" },
-                { id: "100000000000000128", name: "modlogs", type: "text", parentName: "logs" },
-                { id: "100000000000000129", name: "logs", type: "text", parentName: "logs" },
-                { id: "100000000000000130", name: "jail", type: "category" },
-                { id: "100000000000000131", name: "jailed", type: "text", parentName: "jail" },
+                { id: "100000000000000100", name: "start", type: "category" },
+                { id: "100000000000000101", name: "welc", type: "text", parentName: "start" },
+                { id: "100000000000000102", name: "rules", type: "text", parentName: "start" },
+                { id: "100000000000000103", name: "liy", type: "category" },
+                { id: "100000000000000104", name: "news", type: "text", parentName: "liy" },
+                { id: "100000000000000105", name: "chlog", type: "text", parentName: "liy" },
+                { id: "100000000000000106", name: "repo", type: "text", parentName: "liy" },
+                { id: "100000000000000107", name: "status", type: "text", parentName: "liy" },
+                { id: "100000000000000108", name: "dev", type: "category" },
+                { id: "100000000000000109", name: "cfg", type: "text", parentName: "dev" },
+                { id: "100000000000000110", name: "test", type: "text", parentName: "dev" },
+                { id: "100000000000000111", name: "hub", type: "category" },
+                { id: "100000000000000112", name: "chat", type: "text", parentName: "hub" },
+                { id: "100000000000000113", name: "cmds", type: "text", parentName: "hub" },
+                { id: "100000000000000114", name: "help", type: "forum", parentName: "hub" },
+                { id: "100000000000000115", name: "vc", type: "voice", parentName: "hub" },
+                { id: "100000000000000116", name: "boost", type: "category" },
+                { id: "100000000000000117", name: "p-chat", type: "text", parentName: "boost" },
+                { id: "100000000000000118", name: "ops", type: "category" },
+                { id: "100000000000000119", name: "mod-only", type: "text", parentName: "ops" },
+                { id: "100000000000000120", name: "mod-log", type: "text", parentName: "ops" },
+                { id: "100000000000000121", name: "sec-log", type: "text", parentName: "ops" },
+                { id: "100000000000000122", name: "bot-log", type: "text", parentName: "ops" },
+                { id: "100000000000000123", name: "jail", type: "category" },
+                { id: "100000000000000124", name: "jailed", type: "text", parentName: "jail" },
             ];
         }
         const guild = this.client.guilds.cache.get(guildId);
@@ -182,7 +184,7 @@ export class LiyBot {
         const botPosition = guild.members.me?.roles.highest.position ?? Number.MAX_SAFE_INTEGER;
         return [...guild.roles.cache.values()]
             .filter((role) => role.id !== guild.roles.everyone.id)
-            .map((role) => ({ id: role.id, name: role.name, position: role.position, color: role.hexColor, managed: role.managed, belowBot: role.position < botPosition }))
+            .map((role) => ({ id: role.id, name: role.name, position: role.position, color: role.hexColor, managed: role.managed, belowBot: role.position < botPosition, managedKind: role.tags?.botId ? "bot" : Boolean(role.tags?.premiumSubscriberRole) ? "booster" : role.managed ? "integration" : undefined, currentBot: role.tags?.botId === this.client.user?.id }))
             .sort((a, b) => b.position - a.position || a.name.localeCompare(b.name));
     }
     async validateRoleAssignments(guildId, assignments) {
@@ -198,20 +200,21 @@ export class LiyBot {
             const role = guild.roles.cache.get(roleId);
             if (!role || role.id === guild.roles.everyone.id)
                 throw new Error(`The selected ${key} role no longer exists.`);
-            if (role.managed)
+            const isBoosterRole = key === "booster" && Boolean(role.tags?.premiumSubscriberRole);
+            if (role.managed && !isBoosterRole)
                 throw new Error(`${role.name} is controlled by an integration and cannot be used in the role matrix.`);
         }
         const ownerRole = guild.roles.cache.get(assignments.owner);
         if (!ownerRole || ownerRole.position <= member.roles.highest.position)
             throw new Error("Move the configured Owner role above the Liy System bot role.");
-        const belowBotKeys = ROLE_DEFINITIONS.map((role) => role.key).filter((key) => key !== "owner" && key !== "member");
+        const belowBotKeys = ROLE_DEFINITIONS.map((role) => role.key).filter((key) => key !== "owner" && key !== "booster");
         for (const key of belowBotKeys) {
             const roleId = assignments[key];
             const role = roleId ? guild.roles.cache.get(roleId) : undefined;
             if (role && role.position >= member.roles.highest.position)
                 throw new Error(`Move the Liy System bot role above ${role.name}.`);
         }
-        const orderedKeys = ["manager", "developer", "admin", "serviceBot", "media", "premium", "hosted", "vanity", "tag", "quarantine"];
+        const orderedKeys = ["manager", "developer", "serviceBot", "member", "quarantine"];
         const orderedRoles = orderedKeys.map((key) => guild.roles.cache.get(assignments[key])).filter((role) => Boolean(role));
         for (let index = 1; index < orderedRoles.length; index += 1) {
             if (orderedRoles[index - 1].position <= orderedRoles[index].position) {
@@ -231,6 +234,12 @@ export class LiyBot {
         if (!role)
             throw new Error("The selected Auto Role no longer exists.");
         this.assertSafeAutoRole(guild, settings, role);
+    }
+    async serverSetupPreview(guildId) {
+        return this.serverSetup.preview(guildId);
+    }
+    async applyServerSetup(guildId, actorId, actorName, fingerprint, confirmation) {
+        return this.serverSetup.apply(guildId, actorId, actorName, fingerprint, confirmation);
     }
     customEmbedOptions(settings, payload) {
         const hasEmbed = Boolean(payload.title || payload.description || payload.imageUrl || payload.thumbnailUrl || payload.fields.length || payload.authorName || payload.footerText);
@@ -780,6 +789,7 @@ export class LiyBot {
             settings.roles.admin,
             settings.roles.serviceBot,
             settings.roles.media,
+            settings.roles.booster,
             settings.roles.premium,
             settings.roles.hosted,
             settings.roles.vanity,
@@ -812,7 +822,7 @@ export class LiyBot {
         const channelName = normalizeDiscordName(channel.name);
         const parentName = channel.parent ? normalizeDiscordName(channel.parent.name) : "";
         return CHANNEL_TOPOLOGY.some((item) => {
-            if (item.access !== "public" || item.kind === "category" || item.kind === "voice")
+            if (item.access !== "hub" || item.kind === "category" || item.kind === "voice")
                 return false;
             if (!topologyNames(item).includes(channelName))
                 return false;
@@ -869,6 +879,12 @@ export class LiyBot {
                 await this.ban(interaction, member, settings);
             else if (interaction.commandName === "unban")
                 await this.unban(interaction, member, settings);
+            else if (interaction.commandName === "jail")
+                await this.jail(interaction, member, settings);
+            else if (interaction.commandName === "unjail")
+                await this.unjail(interaction, member, settings);
+            else if (interaction.commandName === "setup-status")
+                await this.setupStatus(interaction);
             else if (interaction.commandName === "lock")
                 await this.setChannelLock(interaction, member, settings, true);
             else if (interaction.commandName === "unlock")
@@ -893,6 +909,7 @@ export class LiyBot {
             can(access, "moderation.read") && "/warnings",
             can(access, "moderation.kick") && "/kick",
             can(access, "moderation.ban") && "/ban /unban",
+            can(access, "moderation.jail") && "/jail /unjail",
         ].filter(Boolean).join(" ") || "No moderation commands";
         const channels = can(access, "moderation.channels") ? "/lock /unlock /slowmode" : "No channel controls";
         await interaction.reply({
@@ -901,7 +918,7 @@ export class LiyBot {
                     .setColor(BRAND_ACCENT)
                     .setTitle("Liy System")
                     .setDescription("Focused tools with live role checks and complete case logging.")
-                    .addFields({ name: "Community", value: "`/server` `/help`" }, { name: "Moderation", value: moderation }, { name: "Channels", value: channels }),
+                    .addFields({ name: "Community", value: "`/server` `/help`" }, { name: "Moderation", value: moderation }, { name: "Channels", value: channels }, ...(can(access, "settings.setup") ? [{ name: "Owner", value: "`/setup-status`" }] : [])),
             ],
             ephemeral: true,
         });
@@ -988,6 +1005,40 @@ export class LiyBot {
             throw new Error("Discord could not find that banned user.");
         await interaction.reply({ content: `${user.tag} was unbanned.`, ephemeral: true });
         await this.recordCase(interaction, actor, settings, "unban", reason, user.id, user.tag);
+    }
+    async jail(interaction, actor, settings) {
+        const user = interaction.options.getUser("member", true);
+        const target = await interaction.guild.members.fetch(user.id);
+        this.assertModeratable(actor, target, settings);
+        const reason = interaction.options.getString("reason", true);
+        await this.serverSetup.jailMember(target, actor.id, actor.user.tag, reason);
+        await interaction.reply({ content: `${target.user.tag} is now isolated in #jailed.`, ephemeral: true });
+        await this.recordCase(interaction, actor, settings, "jail", reason, target.id, target.user.tag);
+    }
+    async unjail(interaction, actor, settings) {
+        const user = interaction.options.getUser("member", true);
+        const target = await interaction.guild.members.fetch(user.id);
+        this.assertModeratable(actor, target, settings);
+        const reason = interaction.options.getString("reason") ?? `Released by ${interaction.user.tag}`;
+        await this.serverSetup.unjailMember(target, actor.user.tag, reason);
+        await interaction.reply({ content: `${target.user.tag} was released and the member role was restored.`, ephemeral: true });
+        await this.recordCase(interaction, actor, settings, "unjail", reason, target.id, target.user.tag);
+    }
+    async setupStatus(interaction) {
+        const preview = await this.serverSetup.preview(interaction.guild.id);
+        const requiredRoleProblems = preview.roles.filter((entry) => entry.key !== "booster" && entry.state !== "ready").length;
+        const booster = preview.roles.find((entry) => entry.key === "booster");
+        const description = [
+            `**Ready resources:** ${preview.readyResources}/${preview.plannedResources}`,
+            `**Missing resources:** ${preview.missingResources}`,
+            `**Required role issues:** ${requiredRoleProblems}`,
+            `**Server Booster:** ${booster?.state === "ready" ? "Detected" : "Not detected (optional until the server is boosted)"}`,
+            `**Blocking bot permissions:** ${preview.blockingBotPermissions.length ? preview.blockingBotPermissions.join(", ") : "None"}`,
+            `**Recommended permissions still missing:** ${preview.missingBotPermissions.filter((permission) => !preview.blockingBotPermissions.includes(permission)).join(", ") || "None"}`,
+            "",
+            preview.canApply ? "The dashboard setup button is ready." : "Open **Server setup** in the dashboard and resolve the listed blockers.",
+        ].join("\n");
+        await interaction.reply({ embeds: [new EmbedBuilder().setColor(preview.canApply ? 0x22c55e : 0xf59e0b).setTitle("Server setup status").setDescription(description)], ephemeral: true });
     }
     async setChannelLock(interaction, actor, settings, locked) {
         if (!(interaction.channel instanceof TextChannel))

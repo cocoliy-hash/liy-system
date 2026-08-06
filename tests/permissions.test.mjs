@@ -18,7 +18,8 @@ const roles = {
   member: "100000000000000012",
   serviceBot: "100000000000000013",
   media: "100000000000000014",
-  premium: "100000000000000015",
+  booster: "100000000000000015",
+  premium: "",
   hosted: "100000000000000016",
   vanity: "100000000000000017",
   tag: "100000000000000018",
@@ -32,6 +33,9 @@ test("dashboard capabilities remain separated by role", () => {
   assert.equal(can("admin", "moderation.ban"), true);
   assert.equal(can("admin", "settings.roles"), false);
   assert.equal(can("manager", "settings.cleanup"), false);
+  assert.equal(can("manager", "moderation.jail"), true);
+  assert.equal(can("owner", "settings.setup"), true);
+  assert.equal(can("manager", "settings.setup"), false);
   assert.equal(can("owner", "settings.cleanup"), true);
 });
 
@@ -41,8 +45,8 @@ test("multiple dashboard roles combine their capabilities", () => {
 });
 
 test("utility and quarantine roles never grant dashboard access", () => {
-  assert.deepEqual(accessForRoleIds([roles.media, roles.premium, roles.member, roles.quarantine], roles), []);
-  assert.deepEqual(accessForRoleIds([roles.developer, roles.admin], roles), ["admin", "developer"]);
+  assert.deepEqual(accessForRoleIds([roles.media, roles.booster, roles.member, roles.quarantine], roles), []);
+  assert.deepEqual(accessForRoleIds([roles.developer, roles.admin], roles), ["developer"]);
   assert.deepEqual(accessForRoleIds([roles.manager], roles), ["manager"]);
   assert.deepEqual(accessForRoleIds([], roles, true), ["owner"]);
 });

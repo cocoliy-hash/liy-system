@@ -1,16 +1,13 @@
 import {
   AuditLogEvent,
-  ChannelType,
   EmbedBuilder,
   GuildMember,
   NewsChannel,
   TextChannel,
-  PermissionFlagsBits,
   type Guild,
   type Message,
 } from "discord.js";
 import type { GuildSettings, IncidentSeverity, SecurityIncident } from "../shared/types.js";
-import { ROLE_DEFINITIONS } from "../shared/roles.js";
 import type { Store } from "./store.js";
 
 const SECURITY_COLOR = 0xf05d6f;
@@ -37,7 +34,7 @@ export class SecurityEngine {
   private actionCooldowns = new Map<string, number>();
   private cleanupTimer: NodeJS.Timeout;
 
-  constructor(private readonly store: Store) {
+  constructor(private readonly store: Store, private readonly isolateMember?: (member: GuildMember, reason: string) => Promise<void>) {
     this.cleanupTimer = setInterval(() => this.cleanup(), 10 * 60 * 1_000);
     this.cleanupTimer.unref();
   }
@@ -96,7 +93,8 @@ export class SecurityEngine {
     let actionTaken = "Team alerted; no automatic member action was required.";
     if (youngAccount && member.moderatable) {
       await member.timeout(settings.security.quarantineMinutes * 60_000, "Automatic raid quarantine").catch(() => undefined);
-      actionTaken = `Account quarantined for ${settings.security.quarantineMinutes} minutes.`;
+      await this.isolateMember?.(member, "Automatic raid quarantine").catch(() => undefined);
+      actionTaken = `Account timed out for ${settings.security.quarantineMinutes} minutes and isolated from server channels.`;
     }
     await this.recordIncident(member.guild, settings, {
       type: "join-raid",
@@ -128,21 +126,11 @@ export class SecurityEngine {
     let severity: IncidentSeverity = events.length >= 3 ? "critical" : "high";
 
     if (events.length >= 3 && member && member.manageable) {
-      const removableRoles = ROLE_DEFINITIONS
-        .filter((definition) => Boolean(definition.access) && definition.key !== "owner")
-        .map((definition) => settings.roles[definition.key])
-        .filter((roleId) => Boolean(roleId && member.roles.cache.has(roleId)))
-        .filter((roleId) => guild.roles.cache.get(roleId)?.editable);
-      if (removableRoles.length) {
-        await member.roles.remove(removableRoles, "Liy System automatic containment after destructive action burst").catch(() => undefined);
-      }
-      const quarantineRole = settings.roles.quarantine ? guild.roles.cache.get(settings.roles.quarantine) : undefined;
-      const quarantined = Boolean(quarantineRole?.editable) && await member.roles
-        .add(quarantineRole!, "Liy System quarantine pending owner review")
+      const isolated = await this.isolateMember?.(member, "Automatic containment after destructive action burst")
         .then(() => true)
         .catch(() => false);
-      if (removableRoles.length || quarantined) {
-        actionTaken = `${removableRoles.length} operational role${removableRoles.length === 1 ? "" : "s"} removed${quarantined ? " and Quarantine assigned" : ""}; owner review required.`;
+      if (isolated) {
+        actionTaken = "Operational access removed, jailed assigned and member-specific channel isolation applied; owner review required.";
         severity = "critical";
       }
     }

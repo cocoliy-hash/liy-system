@@ -16,6 +16,7 @@ import {
   loggingPatchSchema,
   presencePatchSchema,
   roleAssignmentsSchema,
+  serverSetupApplySchema,
   rulesPatchSchema,
   serverContentPatchSchema,
   securityPatchSchema,
@@ -401,6 +402,21 @@ app.patch("/api/guilds/:guildId/roles", writeLimiter, requireSession, requireCsr
   } catch (error) { next(error); }
 });
 
+app.get("/api/guilds/:guildId/setup/permissions", requireSession, requireCapability("settings.setup"), async (request, response, next) => {
+  try {
+    response.json(await bot.serverSetupPreview(routeParam(request, "guildId")));
+  } catch (error) { next(error); }
+});
+
+app.post("/api/guilds/:guildId/setup/permissions", writeLimiter, requireSession, requireCsrf, requireCapability("settings.setup"), async (request, response, next) => {
+  try {
+    const session = response.locals.session as Session;
+    const guildId = routeParam(request, "guildId");
+    const input = serverSetupApplySchema.parse(request.body);
+    response.json(await bot.applyServerSetup(guildId, session.user.id, session.user.username, input.fingerprint, input.confirmation));
+  } catch (error) { next(error); }
+});
+
 app.get("/api/guilds/:guildId/maintenance/archived", requireSession, requireCapability("settings.cleanup"), async (request, response, next) => {
   try {
     response.json(await bot.archivedCleanupPreview(routeParam(request, "guildId")));
@@ -527,8 +543,8 @@ app.post("/api/guilds/:guildId/content/:key/deploy", writeLimiter, requireSessio
     const session = response.locals.session as Session;
     const guildId = routeParam(request, "guildId");
     const key = routeParam(request, "key");
-    if (!["welcome", "commands", "news", "changelog", "status", "restarts"].includes(key)) return response.status(400).json({ error: "Unknown server content template." });
-    await bot.deployServerContent(guildId, key as "welcome" | "commands" | "news" | "changelog" | "status" | "restarts", session.user.id, session.user.username);
+    if (!["welcome", "commands", "news", "changelog", "repo", "status"].includes(key)) return response.status(400).json({ error: "Unknown server content template." });
+    await bot.deployServerContent(guildId, key as "welcome" | "commands" | "news" | "changelog" | "repo" | "status", session.user.id, session.user.username);
     response.status(204).end();
   } catch (error) { next(error); }
 });

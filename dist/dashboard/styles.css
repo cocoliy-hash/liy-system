@@ -1690,3 +1690,28 @@ a:focus-visible {
   border-color: rgba(139, 92, 246, .24);
   background: linear-gradient(90deg, rgba(139, 92, 246, .14), rgba(34, 211, 238, .045));
 }
+
+/* v3.9 server access setup */
+.detected-role { cursor: default; }
+.detected-value { justify-self: end; min-width: 190px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: rgba(255,255,255,.025); font-size: 13px; text-align: right; }
+.setup-panel { display: grid; gap: 22px; }
+.setup-grid { display: grid; grid-template-columns: minmax(260px,.8fr) minmax(360px,1.2fr); gap: 20px; align-items: start; }
+.setup-role-list { display: grid; gap: 8px; }
+.setup-role-row { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; min-height: 58px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.025); }
+.setup-role-row strong, .setup-role-row small { display: block; }
+.setup-role-row small { margin-top: 3px; color: var(--muted); }
+.setup-state { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; font-weight: 800; }
+.setup-state.ready { color: #77e7a2; background: rgba(34,197,94,.12); }
+.setup-state.missing, .setup-state.hierarchy { color: #f6bd60; background: rgba(245,158,11,.12); }
+.setup-resource-list { max-height: 510px; overflow: auto; padding-right: 4px; }
+.ready-tag { color: #77e7a2; border: 1px solid rgba(34,197,94,.25); background: rgba(34,197,94,.08); border-radius: 999px; padding: 4px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.setup-warnings { display: grid; gap: 8px; }
+.setup-warnings span { display: flex; gap: 8px; align-items: flex-start; color: var(--muted); font-size: 13px; }
+.setup-warnings svg { width: 16px; flex: 0 0 auto; margin-top: 1px; }
+.inline-warning { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid rgba(245,158,11,.28); border-radius: 12px; background: rgba(245,158,11,.08); }
+.inline-warning strong { color: #f6bd60; }
+.inline-warning span { color: var(--muted); }
+.danger-note { color: #f6bd60; }
+.section-title.compact { margin-bottom: 10px; }
+@media (max-width: 920px) { .setup-grid { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .detected-value { min-width: 0; text-align: left; justify-self: stretch; } .setup-role-row { grid-template-columns: 30px 1fr; } .setup-role-row .status-pill { grid-column: 2; justify-self: start; } }

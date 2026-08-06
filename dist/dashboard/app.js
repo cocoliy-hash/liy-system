@@ -18,6 +18,9 @@ const state = {
   previewActivity: 0,
   archived: null,
   cleanupConfirmation: "",
+  setupPreview: null,
+  setupConfirmation: "",
+  setupBusy: false,
   toastTimer: null,
   commands: [],
   selectedCommandId: "",
@@ -44,7 +47,7 @@ function esc(value = "") {
 }
 function attr(value = "") { return esc(value); }
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
-function storageKey(kind) { return `liy.v3.8.${kind}.${state.data?.selectedGuild?.id || "default"}`; }
+function storageKey(kind) { return `liy.v3.9.${kind}.${state.data?.selectedGuild?.id || "default"}`; }
 function readStorage(kind, fallback) {
   try { const value = localStorage.getItem(storageKey(kind)); return value ? JSON.parse(value) : fallback; }
   catch { return fallback; }
@@ -260,7 +263,7 @@ function render() {
 
 function pageHeader(eyebrow, title, description) {
   const current = currentPageMeta();
-  return `<header class="page-header"><div class="page-icon">${icon(current.icon)}</div><div class="page-heading"><span class="eyebrow">${esc(eyebrow)}</span><h1>${esc(title)}</h1><p>${esc(description)}</p></div><div class="page-header-meta"><span>${icon("shield")}Protected workspace</span><small>v3.8.0</small></div></header>`;
+  return `<header class="page-header"><div class="page-icon">${icon(current.icon)}</div><div class="page-heading"><span class="eyebrow">${esc(eyebrow)}</span><h1>${esc(title)}</h1><p>${esc(description)}</p></div><div class="page-header-meta"><span>${icon("shield")}Protected workspace</span><small>v3.9.0</small></div></header>`;
 }
 function sectionTitle(title, description, action = "") { return `<div class="section-title"><div><h3>${esc(title)}</h3><p>${esc(description)}</p></div>${action}</div>`; }
 function metric(iconName, label, value, meta, tone = "") { return `<article class="metric-card ${tone}"><div class="metric-card-head"><div class="metric-icon">${icon(iconName)}</div><span>${esc(label)}</span></div><strong>${esc(value)}</strong><small>${esc(meta)}</small><i class="metric-glow"></i></article>`; }
@@ -280,7 +283,7 @@ function embedPreview(message, author = "liy x system") {
 }
 
 function renderPage() {
-  const pages = { overview: renderOverview, commands: renderCommands, maintenance: renderMaintenance, roles: renderRoles, autorole: renderAutoRole, appearance: renderAppearance, welcome: renderWelcome, content: renderContent, tickets: renderTickets, rules: renderRules, moderation: renderModeration, security: renderSecurity, activity: renderActivity, audit: renderAudit };
+  const pages = { overview: renderOverview, commands: renderCommands, maintenance: renderMaintenance, roles: renderRoles, setup: renderSetup, autorole: renderAutoRole, appearance: renderAppearance, welcome: renderWelcome, content: renderContent, tickets: renderTickets, rules: renderRules, moderation: renderModeration, security: renderSecurity, activity: renderActivity, audit: renderAudit };
   return pages[state.page]();
 }
 
@@ -410,7 +413,7 @@ function renderOverview() {
   </section>
   <section class="metric-grid">${metric("bot", "Discord connection", data.bot.online ? "Online" : "Offline", data.bot.ping ? `${data.bot.ping} ms websocket latency` : "Waiting for Discord", data.bot.online ? "green" : "danger")}${metric("ticket", "Open tickets", String(data.metrics.openTickets), guild.tickets.enabled ? "Ticket system is active" : "Ticket system is disabled")}${metric("gavel", "Cases today", String(data.metrics.casesToday), `${data.metrics.actionsToday} audited actions today`)}${metric("shield", "Open incidents", String(data.metrics.openIncidents), data.metrics.openIncidents ? "Review recommended" : "Protection is quiet", data.metrics.openIncidents ? "danger" : "green")}</section>
   <section class="overview-grid">
-    <article class="panel quick-control-panel">${sectionTitle("Quick controls", "The most common workflows, ready in one click.")}<div class="quick-grid">${quick("commands", "command", "Command studio", `${state.commands.length} custom command${state.commands.length === 1 ? "" : "s"}`, "accent")}${quick("appearance", "palette", "Embed studio", "Design and publish Discord embeds")}${quick("content", "fileText", "Server content", `${guild.serverContent.messages.filter((entry) => entry.enabled).length} managed messages enabled`)}${quick("tickets", "ticket", "Ticket desk", guild.tickets.enabled ? `${data.metrics.openTickets} currently open` : "Ready when enabled")}${quick("activity", "radio", "Bot presence", `${esc(primaryActivity.type)} ${esc(primaryActivity.text)}`)}${cap("settings.cleanup") ? quick("maintenance", "wrench", "Maintenance", "Review archived Discord resources") : ""}</div></article>
+    <article class="panel quick-control-panel">${sectionTitle("Quick controls", "The most common workflows, ready in one click.")}<div class="quick-grid">${quick("commands", "command", "Command studio", `${state.commands.length} custom command${state.commands.length === 1 ? "" : "s"}`, "accent")}${quick("appearance", "palette", "Embed studio", "Design and publish Discord embeds")}${quick("content", "fileText", "Server content", `${guild.serverContent.messages.filter((entry) => entry.enabled).length} managed messages enabled`)}${quick("tickets", "ticket", "Ticket desk", guild.tickets.enabled ? `${data.metrics.openTickets} currently open` : "Ready when enabled")}${quick("activity", "radio", "Bot presence", `${esc(primaryActivity.type)} ${esc(primaryActivity.text)}`)}${cap("settings.setup") ? quick("setup", "wrench", "Server setup", "Scan and apply the approved permission profile") : ""}${cap("settings.cleanup") ? quick("maintenance", "wrench", "Maintenance", "Review archived Discord resources") : ""}</div></article>
     <article class="panel activity-stream-panel">${sectionTitle("Recent activity", "The latest audited events visible to your role.", `<button class="text-button" data-page="audit">View all ${icon("chevron")}</button>`)}<div class="activity-stream">${recent.length ? recent.map((entry, index) => `<div class="activity-stream-item"><span class="activity-marker ${entry.result}">${entry.result === "success" ? icon("check") : icon("alert")}</span><div><strong>${esc(human(entry.action))}</strong><p>${esc(entry.detail || "Configuration event")}</p><small>${esc(entry.actorName)} · ${relativeTime(entry.at)}</small></div>${index === 0 ? `<span class="new-badge">Latest</span>` : ""}</div>`).join("") : `<div class="empty-state"><strong>No activity yet</strong><span>Important changes will appear here.</span></div>`}</div></article>
   </section>
   <section class="presence-strip"><div class="presence-profile"><div class="bot-avatar">L<i class="${esc(data.bot.presence.status)}"></i></div><div><span class="quiet-label">Current Discord presence</span><strong>liy x system <em>APP</em></strong><p>${esc(primaryActivity.type)} ${esc(primaryActivity.text)}</p></div></div><div class="presence-stats"><span><small>Rotation</small><strong>${data.bot.presence.rotationEnabled ? `${data.bot.presence.intervalSeconds}s` : "Fixed"}</strong></span><span><small>Uptime</small><strong>${formatUptime(data.bot.uptimeSeconds || 0)}</strong></span><span><small>Members</small><strong>${data.guilds[0]?.memberCount || 0}</strong></span></div><button class="secondary-button" data-page="activity">Manage presence</button></section>`;
@@ -432,9 +435,40 @@ function renderArchived(preview) {
 
 function renderRoles() {
   const roles = selectedGuild().roles;
-  return `${pageHeader("Identity & authority", "One role, one clear responsibility.", "Map only the roles that actually exist on your server. Integration-managed bot roles are ignored.")}
-  <section class="panel hierarchy-panel">${sectionTitle("Required Discord order", "Keep liy above the bot. Every role the bot manages stays below it.")}<div class="hierarchy-flow">${["liy", "liy x system (bot)", "*", "devs", "vain", "bot", "media", "premium", "hosted", "vanity", "tag", "Jailed"].map((name, index, list) => `<span class="${name.includes("system") ? "bot" : name === "Jailed" ? "helper" : ""}">${esc(name)}${index < list.length - 1 ? "<b>›</b>" : ""}</span>`).join("")}</div><p class="hierarchy-note">Managed roles such as Server Booster, Dyno, Statbot, Wick and Mudae are excluded.</p></section>
-  <section class="roles-layout"><form class="panel role-matrix-panel" id="roles-form">${sectionTitle("Role mapping", "Required roles are liy, *, devs and Jailed. Every selected role must be unique.")}<div class="role-matrix-list">${ROLE_DEFS.map(([key, label, description, required]) => `<label class="role-mapping-row"><span class="role-swatch"></span><div><strong>${esc(label)}</strong><small>${esc(description)}</small></div><select name="${key}">${roleOptions(roles[key], key)}</select></label>`).join("")}</div>${["headModerator","moderator","trialModerator","ticketSupport","staff","helper"].map((key) => `<input type="hidden" name="${key}" value="${attr(roles[key] || "")}">`).join("")}<div class="form-actions role-actions"><span class="matrix-state ready">Live Discord hierarchy is verified when saving.</span><button class="primary-button">Save role access</button></div></form><aside class="panel helper-policy-card"><span class="quiet-label">Your access model</span><div class="helper-policy-icon">◆</div><h2>Simple roles, clear authority.</h2><p><strong>liy</strong> owns everything, <strong>*</strong> runs operations and <strong>devs</strong> controls technical features.</p><div class="policy-list"><span>✓ * manages moderation, tickets and content</span><span>✓ devs manages bot identity, embeds and rules</span><span>✓ vain is optional administration</span><span class="denied">× Utility roles never grant dashboard access</span></div></aside></section>`;
+  const legacyKeys = ["admin","headModerator","moderator","trialModerator","ticketSupport","staff","helper","media","premium","hosted","vanity","tag"];
+  const booster = state.data.roles.find((role) => role.managedKind === "booster");
+  return `${pageHeader("Identity & authority", "Map the roles used by your server.", "The managed Liy System role and Discord Server Booster role are detected automatically.")}
+  <section class="panel hierarchy-panel">${sectionTitle("Required Discord order", "liy stays above the managed app role. Every role Liy System manages stays below it.")}<div class="hierarchy-flow">${["liy", "liy system · app", "mods", "devs", "bot", "member", "jailed"].map((name, index, list) => `<span class="${name.includes("app") ? "bot" : name === "jailed" ? "helper" : ""}">${esc(name)}${index < list.length - 1 ? "<b>›</b>" : ""}</span>`).join("")}</div><p class="hierarchy-note">The manual <strong>bot</strong> role is separate from the managed <strong>Liy System</strong> app role. Server Booster is detected but never assigned or removed.</p></section>
+  <section class="roles-layout"><form class="panel role-matrix-panel" id="roles-form">${sectionTitle("Role mapping", "Map liy, mods, devs, bot, member and jailed. Every selected role must be unique.")}
+    <div class="role-matrix-list">${ROLE_DEFS.map(([key, label, description, required]) => key === "booster"
+      ? `<div class="role-mapping-row detected-role"><span class="role-swatch"></span><div><strong>${esc(label)}</strong><small>${esc(description)}</small></div><span class="detected-value">${booster ? `${esc(booster.name)} · detected` : "Not detected yet"}</span><input type="hidden" name="booster" value="${attr(booster?.id || roles.booster || "")}"></div>`
+      : `<label class="role-mapping-row"><span class="role-swatch"></span><div><strong>${esc(label)}</strong><small>${esc(description)}</small></div><select name="${key}">${roleOptions(roles[key], key)}</select></label>`).join("")}</div>
+    ${legacyKeys.map((key) => `<input type="hidden" name="${key}" value="${attr(roles[key] || "")}">`).join("")}
+    <div class="form-actions role-actions"><span class="matrix-state ready">Discord hierarchy is verified when saving.</span><button class="primary-button">Save role access</button></div>
+  </form><aside class="panel helper-policy-card"><span class="quiet-label">Access model</span><div class="helper-policy-icon">◆</div><h2>Six roles. No overlap.</h2><p><strong>mods</strong> handles moderation, <strong>devs</strong> handles technical work and <strong>member</strong> opens the community through Auto Role.</p><div class="policy-list"><span>✓ bot is the manual service-bot role</span><span>✓ Liy System is detected as the managed app role</span><span>✓ Server Booster unlocks the boost area</span><span class="denied">× Booster and bot roles never grant dashboard access</span></div></aside></section>`;
+}
+
+function renderSetup() {
+  const preview = state.setupPreview;
+  const scanButton = `<button class="secondary-button" id="scan-setup" ${state.setupBusy ? "disabled" : ""}>${icon("refresh")} ${preview ? "Refresh scan" : "Scan server"}</button>`;
+  return `${pageHeader("Server access profile", "Apply the access model without rebuilding your server.", "Liy System updates mapped base-role permissions and channel/category overwrites. It never creates, renames or deletes resources.")}
+  <section class="maintenance-intro panel setup-intro"><div class="maintenance-icon">${icon("shield")}</div><div><span class="quiet-label">Access-profile setup</span><h2>Your structure stays yours.</h2><p>The scan recognizes start, liy, dev, hub, boost, ops and jail. It standardizes the mapped role permissions, applies channel access and links Auto Role, logs, alerts and managed content.</p></div><span class="maintenance-badge">Owner only</span></section>
+  <section class="panel setup-panel">${sectionTitle("Server setup", "Check role hierarchy, managed identities and every expected resource before applying the access profile.", scanButton)}
+    ${preview ? renderSetupPreview(preview) : `<div class="archived-empty"><b>◇</b><div><strong>No scan yet.</strong><span>Scan the server to review which mapped roles and existing resources will receive the access profile.</span></div></div>`}
+  </section>`;
+}
+
+function renderSetupPreview(preview) {
+  const readyRoles = preview.roles.filter((entry) => entry.state === "ready").length;
+  const blockerCount = preview.roles.filter((entry) => entry.key !== "booster" && entry.state !== "ready").length + (preview.blockingBotPermissions?.length || 0);
+  const roleRows = preview.roles.map((entry) => `<div class="setup-role-row"><span class="setup-state ${entry.state}">${entry.state === "ready" ? "✓" : "!"}</span><div><strong>${esc(entry.label)}</strong><small>${esc(entry.name || entry.note || "Not found")}</small></div><span class="status-pill ${entry.state === "ready" ? "green" : "orange"}">${esc(entry.source === "discord-managed" ? "detected" : entry.state)}</span></div>`).join("");
+  const resources = preview.resources.map((entry) => `<div><span class="resource-icon">${entry.kind === "category" ? "▾" : entry.kind === "voice" ? "◉" : "#"}</span><div><strong>${esc(entry.parentKey ? `${entry.parentKey} / ${entry.actualName || entry.expectedName}` : entry.actualName || entry.expectedName)}</strong><small>${esc(entry.kind)} · ${esc(entry.state)}</small></div><span class="${entry.state === "ready" ? "ready-tag" : "danger-tag"}">${entry.state === "ready" ? "ready" : "skip"}</span></div>`).join("");
+  return `<div class="cleanup-summary setup-summary"><div><strong>${preview.readyResources}</strong><span>Resources ready</span></div><div><strong>${preview.missingResources}</strong><span>Skipped</span></div><div><strong>${readyRoles}/${preview.roles.length}</strong><span>Roles ready</span></div><div><strong>${preview.missingBotPermissions.length}</strong><span>Bot permissions missing</span></div></div>
+    <div class="setup-grid"><div><div class="section-title compact"><div><h3>Roles & hierarchy</h3><p>Both bot roles are checked separately.</p></div></div><div class="setup-role-list">${roleRows}</div></div><div><div class="section-title compact"><div><h3>Recognized structure</h3><p>Missing items are skipped, never created.</p></div></div><div class="archived-target-list setup-resource-list">${resources}</div></div></div>
+    ${preview.missingBotPermissions.length ? `<div class="inline-warning"><strong>Managed app permissions still need review</strong><span>Liy System can standardize mapped manual roles, but Discord protects the bot's managed app role: ${esc(preview.missingBotPermissions.join(", "))}.${preview.blockingBotPermissions?.length ? ` Setup is blocked until ${esc(preview.blockingBotPermissions.join(" and "))} are enabled.` : " Permission setup can still run, but related commands stay unavailable."}</span></div>` : `<div class="inline-success">✓ The managed Liy System app role already has every recommended server permission.</div>`}
+    <div class="setup-warnings">${preview.warnings.map((warning) => `<span>${icon("info")}${esc(warning)}</span>`).join("")}</div>
+    <div class="cleanup-confirmation"><div><label>Type <code>APPLY PERMISSIONS</code> to confirm</label><input id="setup-confirm" value="${attr(state.setupConfirmation)}" ${preview.canApply ? "" : "disabled"} /></div><button class="primary-button" id="apply-setup" ${preview.canApply && state.setupConfirmation === "APPLY PERMISSIONS" && !state.setupBusy ? "" : "disabled"}>${state.setupBusy ? "Applying…" : `Apply to ${preview.readyResources} resources`}</button></div>
+    ${blockerCount ? `<p class="hierarchy-note danger-note">${blockerCount} blocking issue${blockerCount === 1 ? "" : "s"} must be fixed before setup can run.</p>` : ""}`;
 }
 
 function renderAutoRole() {
@@ -536,7 +570,7 @@ function bindGlobal() {
   document.querySelector("[data-action='refresh']")?.addEventListener("click", (event) => { event.currentTarget.classList.add("is-spinning"); load(); });
   document.getElementById("guild-switcher")?.addEventListener("change", async (event) => {
     if (state.commandDirty && !confirm("Discard unsaved command changes and switch servers?")) { event.target.value = selectedGuild().id; return; }
-    state.selectedCommandId = ""; state.commandDraft = null; state.embed = null; state.archived = null; state.requestedGuildId = event.target.value;
+    state.selectedCommandId = ""; state.commandDraft = null; state.embed = null; state.archived = null; state.setupPreview = null; state.setupConfirmation = ""; state.requestedGuildId = event.target.value;
     await load(true, state.requestedGuildId);
   });
   document.querySelector("[data-action='logout']")?.addEventListener("click", async () => { try { await api("/auth/logout", { method: "POST" }); location.reload(); } catch (error) { toast("error", error.message); } });
@@ -613,6 +647,7 @@ function bindPage() {
   if (state.page === "commands") bindCommands();
   if (state.page === "maintenance") bindMaintenance();
   if (state.page === "roles") bindRoles();
+  if (state.page === "setup") bindSetup();
   if (state.page === "autorole") bindAutoRole();
   if (state.page === "appearance") bindAppearance();
   if (state.page === "welcome") bindWelcome();
@@ -762,6 +797,36 @@ function bindMaintenance() {
 function bindRoles() {
   document.getElementById("roles-form")?.addEventListener("submit", async (event) => { event.preventDefault(); try { await patch(`/api/guilds/${selectedGuild().id}/roles`, formObject(event.currentTarget), "Role access saved and verified against Discord."); } catch(error) { toast("error", error.message); } });
 }
+function bindSetup() {
+  document.getElementById("scan-setup")?.addEventListener("click", async () => {
+    if (state.setupBusy) return;
+    state.setupBusy = true; render();
+    try {
+      state.setupPreview = await api(`/api/guilds/${selectedGuild().id}/setup/permissions`);
+      state.setupConfirmation = "";
+      toast("success", "Server roles and channels scanned.");
+    } catch (error) { toast("error", error.message); }
+    finally { state.setupBusy = false; render(); }
+  });
+  document.getElementById("setup-confirm")?.addEventListener("input", (event) => {
+    state.setupConfirmation = event.target.value;
+    const button = document.getElementById("apply-setup");
+    if (button) button.disabled = !state.setupPreview?.canApply || state.setupConfirmation !== "APPLY PERMISSIONS";
+  });
+  document.getElementById("apply-setup")?.addEventListener("click", async () => {
+    if (state.setupBusy || !state.setupPreview) return;
+    state.setupBusy = true; render();
+    try {
+      const result = await api(`/api/guilds/${selectedGuild().id}/setup/permissions`, { method: "POST", body: JSON.stringify({ confirmation: "APPLY PERMISSIONS", fingerprint: state.setupPreview.fingerprint }) });
+      toast(result.failed.length ? "error" : "success", result.failed.length ? `${result.updated.length} resources updated; ${result.failed.length} failed.` : `${result.updated.length} resources updated and ${result.configured?.length || 0} settings linked.`);
+      state.setupConfirmation = "";
+      await load(false, selectedGuild().id);
+      state.setupPreview = await api(`/api/guilds/${selectedGuild().id}/setup/permissions`);
+    } catch (error) { toast("error", error.message); }
+    finally { state.setupBusy = false; render(); }
+  });
+}
+
 function bindAutoRole() {
   const settings = selectedGuild().autoRole;
   bindToggle("autorole-enabled", (value) => { settings.enabled = value; });

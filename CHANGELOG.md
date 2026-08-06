@@ -2,6 +2,44 @@
 
 This file records public releases. Older internal builds were not maintained as public releases, so the public history starts with 3.7.0.
 
+## 3.9.0 — 2026-08-06
+
+### Added
+
+- Owner-only **Server setup** page with a read-only scan, signed preview fingerprint and explicit `APPLY PERMISSIONS` confirmation
+- Base-role and channel permission profiles for the compact `start`, `liy`, `dev`, `hub`, `boost`, `ops` and `jail` structure
+- Separate detection and handling for the managed Liy System app role and the manual `bot` role
+- Automatic detection of Discord's managed Server Booster role; no custom Premium role is required
+- Automatic linking of `member` Auto Role, log channels, security alerts, welcome/rules destinations and managed content channels
+- `/jail`, `/unjail` and owner-only `/setup-status` slash commands
+- Persistent jail assignments containing removed roles and member-specific overwrite snapshots
+- Automatic jail isolation for qualifying raid joins and destructive-action bursts
+- Release checks covering structure-safe setup, role separation and setup-free resource creation
+
+### Changed
+
+- Restored Server setup as a structure-safe access-profile workflow rather than a structure generator
+- Updated the active role model to `liy`, `mods`, `devs`, `bot`, `member`, `jailed` plus Discord Server Booster
+- Migrated legacy custom-command access rules from `premium` to `booster` when loaded
+- Made `member` the default Auto Role target after a successful setup run
+- Consolidated runtime routing around `#bot-log`, `#mod-log` and `#sec-log`
+- Updated dashboard role mapping to show managed roles as detected, non-editable identities
+
+### Security
+
+- Setup never creates, renames, moves or deletes Discord roles, categories or channels
+- Setup requires Owner capability, CSRF validation, a write limiter, a fresh preview fingerprint and an exact confirmation phrase
+- Jail isolation uses member-specific overwrites so retained managed roles such as Server Booster cannot reopen normal channels
+- `/unjail` applies the same moderation authority checks as other member-targeting commands
+- The manual `bot` role never grants dashboard access or broad server-management rights
+
+### Migration notes
+
+- Database schema version 5 adds `jail_assignments` automatically.
+- App configuration version 11 clears the deleted custom Premium mapping. Server Booster is detected independently from Discord.
+- Existing roles and channels are not created or deleted. Create/rename the desired resources yourself, then run the dashboard scan.
+- Review the detected managed Liy System app role and Server Booster role before applying permissions.
+
 ## 3.8.0 — 2026-08-06
 
 ### Added

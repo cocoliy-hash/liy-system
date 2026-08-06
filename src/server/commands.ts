@@ -51,6 +51,19 @@ export const BUILT_IN_COMMANDS = [
     .setDescription("Remove a ban using a Discord user ID.")
     .addStringOption((option) => option.setName("user_id").setDescription("The banned user's Discord ID.").setMinLength(17).setMaxLength(20).setRequired(true))
     .addStringOption((option) => option.setName("reason").setDescription("Reason shown in the audit log.").setMaxLength(300)),
+  new SlashCommandBuilder()
+    .setName("jail")
+    .setDescription("Isolate a member from the server.")
+    .addUserOption((option) => option.setName("member").setDescription("Member to isolate.").setRequired(true))
+    .addStringOption((option) => option.setName("reason").setDescription("Reason shown in the moderation log.").setMaxLength(300).setRequired(true)),
+  new SlashCommandBuilder()
+    .setName("unjail")
+    .setDescription("Release a member from server isolation.")
+    .addUserOption((option) => option.setName("member").setDescription("Member to release.").setRequired(true))
+    .addStringOption((option) => option.setName("reason").setDescription("Reason shown in the moderation log.").setMaxLength(300)),
+  new SlashCommandBuilder()
+    .setName("setup-status")
+    .setDescription("Review the server permission setup without changing anything."),
   new SlashCommandBuilder().setName("lock").setDescription("Lock the current text channel."),
   new SlashCommandBuilder().setName("unlock").setDescription("Unlock the current text channel."),
   new SlashCommandBuilder()
@@ -260,7 +273,8 @@ export class CustomCommandManager {
   private hasAnyRoleKey(member: GuildMember, keys: GuildRoleKey[], settings: GuildSettings): boolean {
     if (member.id === member.guild.ownerId && keys.includes("owner")) return true;
     return keys.some((key) => {
-      const roleId = settings.roles[key];
+      const resolvedKey = key === "premium" ? "booster" : key;
+      const roleId = settings.roles[resolvedKey];
       return Boolean(roleId && member.roles.cache.has(roleId));
     });
   }

@@ -25,6 +25,7 @@ export type GuildRoleKey =
   | "member"
   | "serviceBot"
   | "media"
+  | "booster"
   | "premium"
   | "hosted"
   | "vanity"
@@ -45,6 +46,7 @@ export type Capability =
   | "moderation.kick"
   | "moderation.ban"
   | "moderation.channels"
+  | "moderation.jail"
   | "incidents.read"
   | "incidents.resolve"
   | "logs.read"
@@ -52,6 +54,7 @@ export type Capability =
   | "audit.read"
   | "settings.guild"
   | "settings.cleanup"
+  | "settings.setup"
   | "settings.roles"
   | "settings.security"
   | "settings.bot"
@@ -68,7 +71,7 @@ export type TicketButtonStyle = "primary" | "secondary" | "success" | "danger";
 export type TicketStatus = "creating" | "open" | "closed" | "deleted" | "failed";
 export type IncidentSeverity = "low" | "medium" | "high" | "critical";
 export type IncidentStatus = "open" | "resolved";
-export type ModerationAction = "warn" | "timeout" | "kick" | "ban" | "unban" | "clear" | "lock" | "unlock" | "slowmode";
+export type ModerationAction = "warn" | "timeout" | "kick" | "ban" | "unban" | "clear" | "lock" | "unlock" | "slowmode" | "jail" | "unjail";
 export type WelcomeStyle = "text" | "embed";
 
 export interface WelcomeSettings {
@@ -228,7 +231,7 @@ export interface CustomCommand extends CustomCommandInput {
   lastInvokedAt?: string;
 }
 
-export type ServerContentKey = "welcome" | "commands" | "news" | "changelog" | "status" | "restarts";
+export type ServerContentKey = "welcome" | "commands" | "news" | "changelog" | "repo" | "status";
 
 export interface ServerContentMessage {
   key: ServerContentKey;
@@ -333,7 +336,7 @@ export interface PresenceSettings {
 }
 
 export interface AppConfig {
-  version: 9;
+  version: 11;
   presence: PresenceSettings;
   guilds: GuildSettings[];
 }
@@ -428,15 +431,6 @@ export interface ChannelOption {
   parentName?: string;
 }
 
-export interface GuildSummary {
-  id: string;
-  label: string;
-  iconUrl?: string;
-  memberCount: number;
-  access: AccessLevel;
-  botPresent: boolean;
-}
-
 export interface RoleOption {
   id: string;
   name: string;
@@ -444,6 +438,17 @@ export interface RoleOption {
   color: string;
   managed: boolean;
   belowBot: boolean;
+  managedKind?: "bot" | "booster" | "integration";
+  currentBot?: boolean;
+}
+
+export interface GuildSummary {
+  id: string;
+  label: string;
+  iconUrl?: string;
+  memberCount: number;
+  access: AccessLevel;
+  botPresent: boolean;
 }
 
 export interface ArchivedCleanupTarget {
@@ -471,6 +476,63 @@ export interface ArchivedCleanupResult {
   failed: Array<{ target: ArchivedCleanupTarget; error: string }>;
   protectedActiveTicketIds: string[];
   protectedTicketArchiveIds: string[];
+}
+
+export type ServerSetupResourceState = "ready" | "missing" | "type-mismatch";
+export type ServerSetupRoleState = "ready" | "missing" | "hierarchy";
+
+export interface ServerSetupResourcePreview {
+  key: string;
+  label: string;
+  expectedName: string;
+  kind: "category" | "text" | "announcement" | "forum" | "voice";
+  parentKey?: string;
+  id?: string;
+  actualName?: string;
+  parentName?: string;
+  state: ServerSetupResourceState;
+}
+
+export interface ServerSetupRolePreview {
+  key: "owner" | "manager" | "developer" | "member" | "quarantine" | "serviceBot" | "appBot" | "booster";
+  label: string;
+  id?: string;
+  name?: string;
+  state: ServerSetupRoleState;
+  source: "mapped" | "discord-managed";
+  note?: string;
+}
+
+export interface ServerSetupPreview {
+  confirmation: "APPLY PERMISSIONS";
+  fingerprint: string;
+  canApply: boolean;
+  plannedResources: number;
+  readyResources: number;
+  missingResources: number;
+  resources: ServerSetupResourcePreview[];
+  roles: ServerSetupRolePreview[];
+  missingBotPermissions: string[];
+  blockingBotPermissions: string[];
+  warnings: string[];
+}
+
+export interface ServerSetupResult {
+  updated: Array<{ id: string; name: string; key: string }>;
+  skipped: Array<{ key: string; name: string; reason: string }>;
+  failed: Array<{ key: string; name: string; error: string }>;
+  configured: string[];
+  warnings: string[];
+}
+
+export interface JailAssignment {
+  guildId: string;
+  memberId: string;
+  removedRoleIds: string[];
+  overwriteSnapshots: Record<string, { allow: string; deny: string } | null>;
+  actorId: string;
+  reason: string;
+  jailedAt: string;
 }
 
 export interface SessionUser {

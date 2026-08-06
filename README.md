@@ -1,21 +1,24 @@
 # Liy System
 
-Liy System is a self-hosted Discord operations bot with a built-in web control center. It runs as one Node.js process, stores state in SQLite and is intended for one Discord server per installation.
+Liy System is a self-hosted Discord operations bot with a built-in OAuth dashboard. It runs as one Node.js process, stores state in SQLite and is intended for one Discord server per installation.
 
-The project covers moderation, tickets, security controls, managed Discord content, role-aware dashboard access and a custom slash-command builder. It deliberately does **not** create or rewrite a server structure. Administrators choose the Discord roles and channels used by each feature.
+The project combines moderation, tickets, security controls, managed Discord content, Auto Role, a custom slash-command builder and a structure-safe server access setup for a compact server layout.
 
-## Features
+## Highlights
 
 - Discord OAuth2 dashboard with live guild membership and role verification
-- Custom slash commands with separate draft and published revisions
-- Static, random and rule-based command responses
-- Message, embed and ephemeral responses
-- Role and channel restrictions evaluated against live Discord state
+- Server access setup with preview, fingerprint and explicit confirmation
+- Separate handling for the managed Liy System app role and the manual `bot` role
+- Automatic detection of Discord's managed Server Booster role
+- Automatic `member` role assignment without a verification gate
+- `/jail`, `/unjail` and owner-only `/setup-status`
+- Member-specific jail isolation with role and overwrite restoration
+- Custom slash commands with draft/publish separation
+- Static, random, rule-based, message, embed and ephemeral responses
 - Moderation commands, warnings and case history
-- Ticket panels, private ticket channels and transcripts
-- Configurable welcome messages, Auto Role and bot presence
-- Managed rules and channel information cards
-- Explicit maintenance preview for archived resources
+- Ticket panels, private ticket channels and integrity-checked transcripts
+- Anti-spam, anti-raid and destructive-action containment
+- Managed welcome, rules, repository, status and release content
 - Audit trail, encrypted backups and SQLite integrity checks
 - Helmet, CSP, CSRF protection, strict Zod validation and rate limits
 
@@ -28,7 +31,7 @@ Custom commands use a declarative response model. They cannot run JavaScript, sh
 - One Discord server
 - A public HTTPS URL when the dashboard is accessed remotely
 
-The bot uses the Guild Members and Message Content privileged intents. Enable both in the Discord Developer Portal before starting a production instance.
+Enable the **Server Members Intent** and **Message Content Intent** in the Discord Developer Portal.
 
 ## Quick start
 
@@ -47,37 +50,32 @@ http://127.0.0.1:8787
 
 For production deployment, read [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Environment variables are documented in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
-## Discord setup
+## Discord preparation
 
 1. Create a Discord application and bot.
-2. Enable **Server Members Intent** and **Message Content Intent**.
-3. Add this redirect URI to the OAuth2 settings:
-
-   ```text
-   http://127.0.0.1:8787/auth/callback
-   ```
-
-   Replace it with your exact HTTPS dashboard origin in production.
-
+2. Enable Server Members Intent and Message Content Intent.
+3. Add the exact dashboard callback URL ending in `/auth/callback`.
 4. Invite the bot with the `bot` and `applications.commands` scopes.
-5. Create or select roles for Owner, Manager, Developer and Quarantine.
-6. Put the bot role above every role it needs to assign or manage. The configured Owner role may remain above the bot.
-7. Copy the application, server and role IDs into `.env`.
-8. Create the channels you want to use, then select them in the relevant dashboard pages.
+5. Create or select the manual roles `liy`, `mods`, `devs`, `bot`, `member` and `jailed`.
+6. Keep `liy` above the managed Liy System app role; keep every role the bot manages below it.
+7. Copy the application, server and required role IDs into `.env`.
+8. Create the categories/channels listed in [PERMISSIONS.md](PERMISSIONS.md), or use one of the documented aliases.
 
-The bot does not require Discord's Administrator permission. Grant only the permissions used by the features you enable. Moderation actions, role assignment, ticket channels and message publishing each require their corresponding native Discord permissions.
+A custom Premium role is not needed. The dashboard detects Discord's managed Server Booster role automatically.
 
 ## First run
 
 After signing in:
 
-1. Open **Role access** and verify the required role mappings.
-2. Configure log, welcome, security and ticket channels on their respective pages.
-3. Save managed server content, review the preview and publish it explicitly.
-4. Create custom commands as drafts and publish them when ready.
-5. Use **Maintenance** only for reviewed cleanup operations. It never creates channels, roles or permission overwrites.
+1. Open **Role access** and map `liy`, `mods`, `devs`, `bot`, `member` and `jailed`.
+2. Open **Server setup** and run **Scan server**.
+3. Resolve missing required roles, hierarchy problems and the blocking bot permissions shown by the preview.
+4. Type `APPLY PERMISSIONS` and apply the reviewed permission profile.
+5. Confirm that Auto Role points to `member` and that the log/content routes were linked.
+6. Run `/setup-status` in Discord for a read-only operational summary.
+7. Test `/jail` and `/unjail` with a non-privileged test account before relying on automatic containment.
 
-Existing Discord structure is left untouched unless a specific feature performs an explicit, confirmed action.
+Server setup standardizes the mapped manual role permissions and updates channel/category overwrites on recognized existing resources. It does not create, rename, move or delete roles, categories or channels. The managed Liy System app role permissions remain a manual Discord setting.
 
 ## Development
 
@@ -85,36 +83,35 @@ Existing Discord structure is left untouched unless a specific feature performs 
 npm run typecheck
 npm run build
 npm test
+npm run verify:release
 npm run smoke
 ```
 
-Or run the full local gate:
+Or run the complete local gate:
 
 ```bash
 npm run check
 ```
 
-The repository contains both TypeScript source and generated `dist` files. Generated files are committed intentionally so Pterodactyl-style hosts can start the application without installing TypeScript. Run `npm run build` after changing server or dashboard code and commit the matching `dist` output.
-
-Project layout:
+The repository includes TypeScript source and generated `dist` files so managed hosts can start the application without installing TypeScript.
 
 ```text
-src/server/       Express, Discord client, auth, commands and persistence
+src/server/       Express, Discord client, setup, auth, commands and persistence
 src/shared/       Shared contracts, role model, validation and channel topology
 dashboard/        Browser-native dashboard modules and styles
 dist/             Generated deployment files
-scripts/          Build, diagnostics, smoke test and backup tools
-tests/            Runtime tests against the generated server build
-docs/             Configuration, deployment and architecture notes
+scripts/          Build, diagnostics, release and backup tools
+tests/            Runtime and release-integrity tests
+docs/             Configuration, deployment, architecture and migration notes
 ```
 
 ## Security
 
-Do not commit `.env`, SQLite files, backups, tokens, secrets, server IDs or role IDs. Read [SECURITY.md](SECURITY.md) before exposing the dashboard to the internet.
+Never commit `.env`, SQLite files, backups, tokens, secrets, server IDs or role IDs. Read [SECURITY.md](SECURITY.md) before exposing the dashboard to the internet.
 
 ## Contributing
 
-Bug reports and focused pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+Bug reports and focused pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## License
 

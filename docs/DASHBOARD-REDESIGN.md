@@ -1,28 +1,29 @@
 # Obsidian Aurora dashboard
 
-Version 3.8 keeps the framework-free frontend while replacing the previous control-center presentation and removing the automatic server-structure workflow.
+The framework-free Obsidian Aurora dashboard remains the presentation layer in 3.9.0. This release adds a controlled Server setup workspace without returning to automatic structure generation.
 
-## Interface changes
+## Interface
 
-- Obsidian Aurora visual system with local SVG identity and favicon
-- Grouped navigation for Workspace, Configuration, Content and Operations
-- Active-guild selector, live bot state, breadcrumbs and last-refresh context
-- Operational overview with connection health, database state, audit integrity and security posture
-- Command palette with `Command + K` on macOS and `Ctrl + K` on Windows/Linux
-- Arrow-key navigation and `Enter` selection inside the command palette
-- Hash routes such as `#/overview`, `#/commands` and `#/security`
-- Responsive desktop, tablet and mobile layouts
-- Reduced-motion support, visible focus states and higher-contrast support
-- No external fonts, icon packages, analytics or frontend dependencies
+- grouped navigation for Workspace, Configuration, Content and Operations
+- active-guild selector, live bot state, breadcrumbs and refresh context
+- operational overview for bot, database, audit and security health
+- `Command + K` / `Ctrl + K` command palette
+- hash routes such as `#/overview`, `#/commands` and `#/setup`
+- responsive desktop, tablet and mobile layouts
+- reduced-motion, visible focus and high-contrast support
+- no external fonts, analytics or frontend dependencies
 
-## Workflow changes
+## Server setup workflow
 
-- The Server setup page and automatic structure reconciliation were removed.
-- Roles and channels are selected on the feature that uses them.
-- Saving managed content stores a draft; publishing is always a separate action.
-- Maintenance contains only explicit, reviewable cleanup operations.
-- Custom Commands warns before navigation can discard a modified draft.
-- Changing guild context cancels stale requests and clears guild-specific editor state.
+- Owner opens **Configuration → Server setup**.
+- **Scan server** loads a read-only role/channel preview.
+- Required manual roles, the managed Liy System app role and Server Booster are shown separately.
+- Missing/mismatched resources are marked as skipped.
+- Blocking native bot permissions are distinguished from recommended permissions.
+- Applying requires `APPLY PERMISSIONS` and the current preview fingerprint.
+- The result reports updated resources, skipped resources, failures and linked settings.
+
+The page never creates, renames, moves or deletes Discord resources.
 
 ## Module layout
 
@@ -36,13 +37,11 @@ dashboard/
 └── favicon.svg
 ```
 
-## Deployment
+`npm run build:dashboard` copies `dashboard/` to `dist/dashboard/`. Commit both directories together.
 
-`npm run build:dashboard` copies the complete `dashboard/` directory to `dist/dashboard/`. Commit both directories in the same change.
+## Security
 
-## Security notes
-
-- No inline `style` attributes are required.
-- No remote scripts, stylesheets or fonts are loaded.
-- Existing Helmet and CSP rules remain compatible.
-- Authentication, CSRF, capability checks and server-side validation remain authoritative.
+- no inline style attributes
+- no remote scripts, stylesheets or fonts
+- same-origin CSP remains compatible
+- authentication, CSRF, capability checks, rate limits and server-side validation remain authoritative

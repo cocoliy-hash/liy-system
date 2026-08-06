@@ -11,31 +11,31 @@ const ROLE_CAPABILITIES: Record<AccessLevel, readonly Capability[]> = {
   ],
   moderator: [
     "dashboard.view", "tickets.read", "tickets.respond", "tickets.close", "logs.read",
-    "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.channels", "incidents.read",
+    "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.channels", "moderation.jail", "incidents.read",
   ],
   head_moderator: [
     "dashboard.view", "tickets.read", "tickets.respond", "tickets.close", "logs.read", "audit.read",
-    "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.ban", "moderation.channels",
+    "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.ban", "moderation.channels", "moderation.jail",
     "incidents.read", "incidents.resolve",
   ],
   developer: ["dashboard.view", "logs.read", "audit.read", "settings.guild", "settings.bot", "settings.appearance", "settings.rules", "embeds.manage", "commands.manage"],
   admin: [
     "dashboard.view", "tickets.read", "tickets.respond", "tickets.close", "tickets.configure",
-    "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.ban", "moderation.channels",
+    "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.ban", "moderation.channels", "moderation.jail",
     "incidents.read", "incidents.resolve", "logs.read", "logs.configure", "audit.read",
     "settings.guild", "settings.security", "settings.bot", "settings.autorole", "settings.appearance", "settings.rules", "embeds.manage", "commands.manage",
   ],
   manager: [
     "dashboard.view", "tickets.read", "tickets.respond", "tickets.close", "tickets.configure",
-    "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.ban", "moderation.channels",
+    "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.ban", "moderation.channels", "moderation.jail",
     "incidents.read", "incidents.resolve", "logs.read", "logs.configure", "audit.read",
     "settings.guild", "settings.security", "settings.bot", "settings.autorole", "settings.appearance", "settings.rules", "embeds.manage", "commands.manage",
   ],
   owner: [
     "dashboard.view", "tickets.read", "tickets.respond", "tickets.close", "tickets.configure",
-    "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.ban", "moderation.channels",
+    "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.ban", "moderation.channels", "moderation.jail",
     "incidents.read", "incidents.resolve", "logs.read", "logs.configure", "audit.read",
-    "settings.guild", "settings.cleanup", "settings.roles", "settings.security", "settings.bot", "settings.autorole", "settings.appearance", "settings.rules", "embeds.manage", "commands.manage", "system.backup",
+    "settings.guild", "settings.cleanup", "settings.setup", "settings.roles", "settings.security", "settings.bot", "settings.autorole", "settings.appearance", "settings.rules", "embeds.manage", "commands.manage", "system.backup",
   ],
 };
 

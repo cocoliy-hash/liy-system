@@ -5,7 +5,7 @@ import express from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import { ZodError, z } from "zod";
-import { appearancePatchSchema, archivedCleanupSchema, autoRolePatchSchema, customCommandInputSchema, customCommandUpdateSchema, customEmbedMessageSchema, loggingPatchSchema, presencePatchSchema, roleAssignmentsSchema, rulesPatchSchema, serverContentPatchSchema, securityPatchSchema, ticketPatchSchema, welcomePatchSchema, } from "../shared/validation.js";
+import { appearancePatchSchema, archivedCleanupSchema, autoRolePatchSchema, customCommandInputSchema, customCommandUpdateSchema, customEmbedMessageSchema, loggingPatchSchema, presencePatchSchema, roleAssignmentsSchema, serverSetupApplySchema, rulesPatchSchema, serverContentPatchSchema, securityPatchSchema, ticketPatchSchema, welcomePatchSchema, } from "../shared/validation.js";
 import { AuthStore } from "./auth.js";
 import { LiyBot } from "./bot.js";
 import { runtime } from "./config.js";
@@ -388,6 +388,25 @@ app.patch("/api/guilds/:guildId/roles", writeLimiter, requireSession, requireCsr
         next(error);
     }
 });
+app.get("/api/guilds/:guildId/setup/permissions", requireSession, requireCapability("settings.setup"), async (request, response, next) => {
+    try {
+        response.json(await bot.serverSetupPreview(routeParam(request, "guildId")));
+    }
+    catch (error) {
+        next(error);
+    }
+});
+app.post("/api/guilds/:guildId/setup/permissions", writeLimiter, requireSession, requireCsrf, requireCapability("settings.setup"), async (request, response, next) => {
+    try {
+        const session = response.locals.session;
+        const guildId = routeParam(request, "guildId");
+        const input = serverSetupApplySchema.parse(request.body);
+        response.json(await bot.applyServerSetup(guildId, session.user.id, session.user.username, input.fingerprint, input.confirmation));
+    }
+    catch (error) {
+        next(error);
+    }
+});
 app.get("/api/guilds/:guildId/maintenance/archived", requireSession, requireCapability("settings.cleanup"), async (request, response, next) => {
     try {
         response.json(await bot.archivedCleanupPreview(routeParam(request, "guildId")));
@@ -540,7 +559,7 @@ app.post("/api/guilds/:guildId/content/:key/deploy", writeLimiter, requireSessio
         const session = response.locals.session;
         const guildId = routeParam(request, "guildId");
         const key = routeParam(request, "key");
-        if (!["welcome", "commands", "news", "changelog", "status", "restarts"].includes(key))
+        if (!["welcome", "commands", "news", "changelog", "repo", "status"].includes(key))
             return response.status(400).json({ error: "Unknown server content template." });
         await bot.deployServerContent(guildId, key, session.user.id, session.user.username);
         response.status(204).end();

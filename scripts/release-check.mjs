@@ -61,16 +61,27 @@ const implementationFiles = [
 const removedPatterns = [
   /settings\.structure/i,
   /autoPublishOnSetup/i,
-  /server setup/i,
   /foundation(?:Status|Runs|Names|Blueprint|Channel|Permissions|Resource)/i,
 ];
 for (const file of implementationFiles) {
   const content = await text(file);
   for (const pattern of removedPatterns) {
-    if (pattern.test(content)) fail(`${file} still contains removed server-setup implementation: ${pattern}`);
+    if (pattern.test(content)) fail(`${file} still contains removed automatic structure code: ${pattern}`);
   }
 }
 
+const setupSource = await text("src/server/setup.ts");
+if (!setupSource.includes("permissionOverwrites.edit")) fail("Channel/category access-profile setup is missing.");
+if (!setupSource.includes("setPermissions")) fail("Mapped base-role permission setup is missing.");
+if (!setupSource.includes("Move ${role.name} above")) fail("Required manual role-order validation is missing.");
+if (/channels\.create|roles\.create/.test(setupSource)) fail("Server setup must not create Discord roles or channels.");
+if (!setupSource.includes("premiumSubscriberRole")) fail("Managed Server Booster detection is missing.");
+if (!setupSource.includes("botRoleFor")) fail("Managed Liy System app-role detection is missing.");
+if (!setupSource.includes("Liy System bot member")) fail("Direct operational access for the bot member is missing.");
+if (!setupSource.includes("Auto Role → member")) fail("Server setup does not link the member Auto Role.");
+if (!(await text("src/server/index.ts")).includes("/setup/permissions")) fail("Server setup API route is missing.");
+if (/^PREMIUM_ROLE_ID=/m.test(await text(".env.example"))) fail("The public environment template still exposes the removed custom Premium role.");
+if (!(await text("src/server/store.ts")).includes("CREATE TABLE IF NOT EXISTS jail_assignments")) fail("Jail assignment persistence is missing.");
 if (await exists("dist/server/shared/foundation.js")) fail("Stale dist/server/shared/foundation.js is still present.");
 if (!(await text("src/server/index.ts")).includes("/maintenance/archived")) fail("Maintenance API route is missing.");
 if ((await text("dashboard/app.js")).includes('style="')) fail("Dashboard app contains inline style attributes that conflict with the CSP.");
@@ -108,5 +119,5 @@ if (errors.length) {
   process.exitCode = 1;
 } else {
   const size = (await stat(path.join(root, "dist/server/server/index.js"))).size;
-  console.log(`✓ Release ${packageJson.version} is synchronized, setup-free and ready to publish (${size} byte server entry).`);
+  console.log(`✓ Release ${packageJson.version} is synchronized, structure-safe, role-aware and ready to publish (${size} byte server entry).`);
 }

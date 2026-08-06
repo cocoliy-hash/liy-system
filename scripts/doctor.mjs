@@ -27,19 +27,18 @@ const idKeys = [
   "OWNER_ROLE_ID",
   "MANAGER_ROLE_ID",
   "DEVELOPER_ROLE_ID",
+  "SERVICE_BOT_ROLE_ID",
+  "MEMBER_ROLE_ID",
   "QUARANTINE_ROLE_ID",
 ];
 for (const key of idKeys) check(snowflake.test(process.env[key] ?? ""), `${key} is a valid Discord ID`);
 
 const optionalRoleKeys = [
   "ADMIN_ROLE_ID",
-  "SERVICE_BOT_ROLE_ID",
   "MEDIA_ROLE_ID",
-  "PREMIUM_ROLE_ID",
   "HOSTED_ROLE_ID",
   "VANITY_ROLE_ID",
   "TAG_ROLE_ID",
-  "MEMBER_ROLE_ID",
   "HEAD_MODERATOR_ROLE_ID",
   "MODERATOR_ROLE_ID",
   "TRIAL_MODERATOR_ROLE_ID",

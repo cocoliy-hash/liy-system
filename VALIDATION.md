@@ -25,6 +25,21 @@ Server-side Zod schemas are authoritative. Browser validation exists only to pro
 - Unknown variables and mass mentions are rejected.
 - Updates require the current revision number.
 
+## Server setup
+
+- Preview is read-only and identifies existing roles/channels only.
+- Apply accepts exactly `APPLY PERMISSIONS` plus the current 64-character SHA-256 fingerprint.
+- Only Owner capability may scan/apply through the dashboard.
+- Required manual roles are `liy`, `mods`, `devs`, `bot`, `member` and `jailed`.
+- Server Booster and the Liy System app role are detected from Discord-managed roles.
+- Missing resources are skipped; setup never creates roles or channels.
+
+## Jail
+
+- `/jail` and `/unjail` require `moderation.jail`.
+- Normal moderation hierarchy and bot-role hierarchy checks apply.
+- Jail assignments persist removed roles and previous member-specific overwrites.
+
 ## Release checks
 
 Run the full local check before publishing a release:
