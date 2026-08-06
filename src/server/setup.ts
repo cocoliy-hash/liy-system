@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import {
   ChannelType,
+  OverwriteType,
   PermissionFlagsBits,
   PermissionsBitField,
   type Client,
   type Guild,
   type GuildMember,
   type NonThreadGuildBasedChannel,
+  type OverwriteResolvable,
   type PermissionOverwriteOptions,
   type Role,
 } from "discord.js";
@@ -476,37 +478,45 @@ export class ServerSetupManager {
   }
 
   private async applyResourcePermissions(context: SetupContext, item: ChannelTopologyItem, channel: NonThreadGuildBasedChannel): Promise<{ errors: string[]; warnings: string[] }> {
-    const errors: string[] = [];
-    const targets: Array<[string, Role | GuildMember | undefined, PermissionProfile | undefined]> = [
-      ["@everyone", context.guild.roles.everyone, permissionsFor(item.key, "everyone")],
-      ["mods", context.guild.roles.cache.get(context.settings.roles.manager), permissionsFor(item.key, "manager")],
-      ["devs", context.guild.roles.cache.get(context.settings.roles.developer), permissionsFor(item.key, "developer")],
-      ["member", context.guild.roles.cache.get(context.settings.roles.member), permissionsFor(item.key, "member")],
-      ["jailed", context.guild.roles.cache.get(context.settings.roles.quarantine), permissionsFor(item.key, "quarantine")],
-      ["bot", context.guild.roles.cache.get(context.settings.roles.serviceBot), permissionsFor(item.key, "serviceBot")],
-      ["Server Booster", context.boosterRole, permissionsFor(item.key, "booster")],
-      ["Liy System app role", context.appBotRole?.editable ? context.appBotRole : undefined, permissionsFor(item.key, "appBot")],
-      ["Liy System bot member", context.appMember, permissionsFor(item.key, "appBot")],
+    const targets: Array<[string, Role | GuildMember | undefined, PermissionProfile | undefined, OverwriteType]> = [
+      ["@everyone", context.guild.roles.everyone, permissionsFor(item.key, "everyone"), OverwriteType.Role],
+      ["mods", context.guild.roles.cache.get(context.settings.roles.manager), permissionsFor(item.key, "manager"), OverwriteType.Role],
+      ["devs", context.guild.roles.cache.get(context.settings.roles.developer), permissionsFor(item.key, "developer"), OverwriteType.Role],
+      ["member", context.guild.roles.cache.get(context.settings.roles.member), permissionsFor(item.key, "member"), OverwriteType.Role],
+      ["jailed", context.guild.roles.cache.get(context.settings.roles.quarantine), permissionsFor(item.key, "quarantine"), OverwriteType.Role],
+      ["bot", context.guild.roles.cache.get(context.settings.roles.serviceBot), permissionsFor(item.key, "serviceBot"), OverwriteType.Role],
+      ["Server Booster", context.boosterRole, permissionsFor(item.key, "booster"), OverwriteType.Role],
+      ["Liy System app role", context.appBotRole?.editable ? context.appBotRole : undefined, permissionsFor(item.key, "appBot"), OverwriteType.Role],
+      ["Liy System bot member", context.appMember, permissionsFor(item.key, "appBot"), OverwriteType.Member],
     ];
     const warnings: string[] = [];
     if (context.appBotRole && !context.appBotRole.editable) {
       warnings.push("The managed Liy System app role is protected by Discord; operational channel access was applied directly to the bot member instead.");
     }
-    for (const [label, target, permissions] of targets) {
+
+    const overwrites = new Map<string, OverwriteResolvable>(
+      channel.permissionOverwrites.cache.map((overwrite) => [overwrite.id, overwrite]),
+    );
+
+    for (const [label, target, permissions, type] of targets) {
       if (!target) continue;
-      try {
-        if (!permissions) {
-          if (label === "Server Booster" && channel.permissionOverwrites.cache.has(target.id)) {
-            await channel.permissionOverwrites.delete(target, "Liy System server permission setup");
-          }
-          continue;
-        }
-        await channel.permissionOverwrites.edit(target, permissions, { reason: "Liy System server permission setup" });
-      } catch (error) {
-        errors.push(`${label}: ${error instanceof Error ? error.message : "Discord rejected the overwrite"}`);
+      if (!permissions) {
+        if (label === "Server Booster") overwrites.delete(target.id);
+        continue;
       }
+      const { allow, deny } = permissionProfileBits(permissions);
+      overwrites.set(target.id, { id: target.id, type, allow, deny });
     }
-    return { errors, warnings };
+
+    try {
+      await channel.permissionOverwrites.set([...overwrites.values()], "Liy System server permission setup");
+      return { errors: [], warnings };
+    } catch (error) {
+      return {
+        errors: [error instanceof Error ? error.message : "Discord rejected the channel permission update"],
+        warnings,
+      };
+    }
   }
 
   private async applyBaseRolePermissions(context: SetupContext): Promise<{ updated: string[]; failed: ServerSetupResult["failed"] }> {
@@ -694,6 +704,17 @@ function permissionsFor(resourceKey: string, role: SetupRoleKey): PermissionProf
   }
 
   return undefined;
+}
+
+function permissionProfileBits(profile: PermissionProfile): { allow: PermissionsBitField; deny: PermissionsBitField } {
+  const allow = new PermissionsBitField();
+  const deny = new PermissionsBitField();
+  for (const key of PERMISSION_KEYS) {
+    const bit = PermissionFlagsBits[key];
+    if (profile[key] === true) allow.add(bit);
+    else if (profile[key] === false) deny.add(bit);
+  }
+  return { allow, deny };
 }
 
 function snapshotToOptions(snapshot: { allow: string; deny: string }): PermissionOverwriteOptions {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.10.1 — 2026-08-06
+
+- Fixed Server Setup falsely reporting a connection timeout while Discord permissions were still being applied.
+- Reduced setup API calls by applying each channel permission matrix in one bulk request.
+- Added a dedicated two-minute dashboard timeout for the reviewed Server Setup action.
+- Preserved unrelated channel and member overwrites during permission setup.
+
 ## 3.10.0 — 2026-08-06
 
 - Rebuilt the dashboard visual system around a strict black-and-white palette.

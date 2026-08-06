@@ -13,7 +13,7 @@ async function names(directory) {
 test("release metadata uses one version", async () => {
   const packageJson = JSON.parse(await read("package.json"));
   const lock = JSON.parse(await read("package-lock.json"));
-  assert.equal(packageJson.version, "3.10.0");
+  assert.equal(packageJson.version, "3.10.1");
   assert.equal(lock.version, packageJson.version);
   assert.equal(lock.packages[""].version, packageJson.version);
 });
@@ -29,7 +29,9 @@ test("server setup remains structure-safe and role-aware", async () => {
   const setup = await read("src/server/setup.ts");
   const bot = await read("src/server/bot.ts");
   const store = await read("src/server/store.ts");
-  assert.match(setup, /permissionOverwrites\.edit/);
+  assert.match(setup, /permissionOverwrites\.set/);
+  assert.match(setup, /permissionProfileBits/);
+  assert.match(await read("dashboard/app.js"), /timeoutMs: 120_000/);
   assert.match(setup, /setPermissions/);
   assert.match(setup, /Move \${role\.name} above/);
   assert.doesNotMatch(setup, /channels\.create|roles\.create/);

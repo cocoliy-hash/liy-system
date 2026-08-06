@@ -101,13 +101,14 @@ function currentPageMeta() {
   return { id: nav[0], icon: nav[1], label: nav[2], group: nav[4] || "Workspace" };
 }
 
-async function api(path, options = {}) {
+async function api(path, requestOptions = {}) {
+  const { timeoutMs = 15_000, ...options } = requestOptions;
   const headers = new Headers(options.headers || {});
   if (options.body) headers.set("content-type", "application/json");
   if (state.data?.csrfToken && !["GET", "HEAD"].includes(options.method || "GET")) headers.set("x-csrf-token", state.data.csrfToken);
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15_000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   options.signal?.addEventListener("abort", () => controller.abort(), { once: true });
   try {
     const response = await fetch(path, { credentials: "same-origin", ...options, headers, signal: controller.signal });
@@ -263,7 +264,7 @@ function render() {
 
 function pageHeader(eyebrow, title, description) {
   const current = currentPageMeta();
-  return `<header class="page-header"><div class="page-icon">${icon(current.icon)}</div><div class="page-heading"><span class="eyebrow">${esc(eyebrow)}</span><h1>${esc(title)}</h1><p>${esc(description)}</p></div><div class="page-header-meta"><span>${icon("shield")}Protected workspace</span><small>v3.10.0</small></div></header>`;
+  return `<header class="page-header"><div class="page-icon">${icon(current.icon)}</div><div class="page-heading"><span class="eyebrow">${esc(eyebrow)}</span><h1>${esc(title)}</h1><p>${esc(description)}</p></div><div class="page-header-meta"><span>${icon("shield")}Protected workspace</span><small>v3.10.1</small></div></header>`;
 }
 function sectionTitle(title, description, action = "") { return `<div class="section-title"><div><h3>${esc(title)}</h3><p>${esc(description)}</p></div>${action}</div>`; }
 function metric(iconName, label, value, meta, tone = "") { return `<article class="metric-card ${tone}"><div class="metric-card-head"><div class="metric-icon">${icon(iconName)}</div><span>${esc(label)}</span></div><strong>${esc(value)}</strong><small>${esc(meta)}</small><i class="metric-glow"></i></article>`; }
@@ -817,7 +818,11 @@ function bindSetup() {
     if (state.setupBusy || !state.setupPreview) return;
     state.setupBusy = true; render();
     try {
-      const result = await api(`/api/guilds/${selectedGuild().id}/setup/permissions`, { method: "POST", body: JSON.stringify({ confirmation: "APPLY PERMISSIONS", fingerprint: state.setupPreview.fingerprint }) });
+      const result = await api(`/api/guilds/${selectedGuild().id}/setup/permissions`, {
+        method: "POST",
+        body: JSON.stringify({ confirmation: "APPLY PERMISSIONS", fingerprint: state.setupPreview.fingerprint }),
+        timeoutMs: 120_000,
+      });
       toast(result.failed.length ? "error" : "success", result.failed.length ? `${result.updated.length} resources updated; ${result.failed.length} failed.` : `${result.updated.length} resources updated and ${result.configured?.length || 0} settings linked.`);
       state.setupConfirmation = "";
       await load(false, selectedGuild().id);
