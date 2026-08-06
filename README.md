@@ -116,3 +116,9 @@ Bug reports and focused pull requests are welcome. Read [CONTRIBUTING.md](CONTRI
 ## License
 
 Liy System is available under the [MIT License](LICENSE).
+
+## Community
+
+Need help, want to report a bug, or follow development updates?
+
+[Join the Liy Discord server](https://discord.gg/AQUjVubbBS)
