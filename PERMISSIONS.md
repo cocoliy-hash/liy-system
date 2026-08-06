@@ -1,10 +1,12 @@
-# Discord permission matrix
+# Discord permission guide
 
-The **Server setup** page applies this matrix to the default foundation. Matching resources are adopted, missing resources are created and unrelated channels are not removed. The configured Quarantine role is denied from every area except the quarantine channel.
+Liy System does not create channels, roles or permission overwrites. The tables below are recommended access patterns for administrators who want a predictable layout. Configure Discord permissions manually, then select the relevant role and channel IDs in the dashboard.
 
-## Access modes
+The configured Quarantine role should be denied from normal member areas and allowed only in the quarantine channel. The bot role must remain above roles it assigns or removes.
 
-| Access mode | Access | Behaviour |
+## Recommended access modes
+
+| Access mode | Suggested access | Behaviour |
 |---|---|---|
 | Public | Everyone, elevated roles and utility exceptions | Members can chat and use commands. Link and file permissions may be granted separately. |
 | Read-only | Everyone reads; Manager, Developer, Admin and bot can write | Normal members cannot post, react, create threads or use commands. |
@@ -15,38 +17,31 @@ The **Server setup** page applies this matrix to the default foundation. Matchin
 | Logs / Security | Manager; Developer and Admin read-only | Bot writes and trusted roles review. |
 | Quarantine | Quarantine, Manager and Admin; Developer read-only | Restricted communication only. |
 
-## Default foundation
+## Example channel layout
 
-| Category / channel | Mode | Intended use |
+This is an example, not a generated requirement. Rename or omit channels to suit your server and select the actual destination on each dashboard page.
+
+| Category / channel | Suggested mode | Intended use |
 |---|---|---|
-| `#welc` | Read-only | Temporary join greeting and permanent welcome card |
+| `#welcome` | Read-only | Join greeting and managed welcome card |
 | `#rules` | Read-only | Managed rules panel |
 | `#staff-only` | Moderation | Internal operations |
 | `dev / #testing` | Developer | Bot and integration testing |
 | `updates / #news` | Read-only | Official announcements |
-| `updates / #misc-updates` | Read-only | Smaller updates |
 | `updates / #changelog` | Read-only | Product and system changes |
-| `updates / #access` | Public | Access requests and related commands |
-| `updates / #hosting` | Public | Hosting access and onboarding |
-| `support / #reps` | Public | Community feedback |
-| `support / #boosts` | Read-only | Booster information |
-| `chill / #chat` | Public | Main conversation |
-| `chill / #cmds` | Public | Command use and command guide |
-| `chill / #vc` | Public | Voice chat |
+| `support / #tickets` | Public | Ticket panel entry point |
+| `community / #chat` | Public | Main conversation |
+| `community / #commands` | Public | Command use and command guide |
 | `premium / #chat` | Premium | Private premium chat |
 | `hosted / #status` | Hosted | Service status |
-| `hosted / #restarts` | Hosted | Maintenance and restart notices |
-| `logs / #antinuke-logs` | Security | Destructive-action alerts |
-| `logs / #antiraid-logs` | Security | Join-wave alerts |
-| `logs / #jail-logs` | Logs | Containment actions |
-| `logs / #modlogs` | Logs | Moderation cases |
-| `logs / #logs` | Logs | General events |
-| `jail / #jailed` | Quarantine | Restricted communication |
-
-Older channel names from pre-public builds remain aliases so an existing installation can be adopted without duplicate categories.
+| `logs / #security` | Logs / Security | Security alerts |
+| `logs / #moderation` | Logs / Security | Moderation cases |
+| `quarantine / #jailed` | Quarantine | Restricted communication |
 
 ## Dashboard capabilities
 
-`commands.manage` is granted to Owner, Manager, Developer and Admin. It controls the Custom Commands API and command workspace. Command execution uses its own role-key and channel rules, checked against live Discord membership for every invocation.
+`commands.manage` is granted to Owner, Manager, Developer and Admin. It controls the Custom Commands API and command workspace. Command execution uses separate role-key and channel rules, checked against live Discord membership on every invocation.
+
+`settings.cleanup` is limited to Owner. It controls destructive archived-resource cleanup and always requires a preview plus the exact confirmation phrase.
 
 Utility and membership roles never grant dashboard access.

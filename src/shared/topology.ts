@@ -1,16 +1,31 @@
-import type { ArchivedCleanupTarget, FoundationResourceAccess, FoundationResourceKind, FoundationStatus } from "./types.js";
+import type { ArchivedCleanupTarget } from "./types.js";
 
-export interface FoundationBlueprintItem {
+export type TopologyResourceKind = "category" | "text" | "announcement" | "forum" | "voice";
+export type TopologyResourceAccess =
+  | "public"
+  | "read-only"
+  | "developer"
+  | "moderation"
+  | "premium"
+  | "hosted"
+  | "jailed"
+  | "team"
+  | "tickets"
+  | "logs"
+  | "security"
+  | "transcripts";
+
+export interface ChannelTopologyItem {
   key: string;
   name: string;
-  kind: FoundationResourceKind;
-  access: FoundationResourceAccess;
+  kind: TopologyResourceKind;
+  access: TopologyResourceAccess;
   parentKey?: string;
   topic?: string;
   aliases?: readonly string[];
 }
 
-export const FOUNDATION_BLUEPRINT: readonly FoundationBlueprintItem[] = [
+export const CHANNEL_TOPOLOGY: readonly ChannelTopologyItem[] = [
   { key: "welcome", name: "welc", kind: "text", access: "read-only", topic: "Short welcome messages from Liy System.", aliases: ["welcome"] },
   { key: "rules", name: "rules", kind: "text", access: "read-only", topic: "Server rules and essential information." },
   { key: "moderatorOnly", name: "staff-only", kind: "text", access: "moderation", topic: "Private coordination for trusted operators.", aliases: ["moderator-only", "mod-only"] },
@@ -80,7 +95,7 @@ export function isTicketArchiveName(value: string): boolean {
   return normalized.includes("ticket") && isArchivedName(normalized);
 }
 
-export function foundationNames(item: FoundationBlueprintItem): string[] {
+export function topologyNames(item: ChannelTopologyItem): string[] {
   return [item.name, ...(item.aliases ?? [])].map(normalizeDiscordName);
 }
 
@@ -133,34 +148,4 @@ export function planArchivedTargets(
     });
 
   return { targets, protectedActiveTicketIds, protectedTicketArchiveIds };
-}
-
-export function summarizeFoundation(
-  found: Record<string, string | undefined>,
-  permissions: FoundationStatus["permissions"],
-  configured: boolean,
-): FoundationStatus {
-  const resources = FOUNDATION_BLUEPRINT.map((item) => ({
-    key: item.key,
-    name: item.name,
-    kind: item.kind,
-    access: item.access,
-    id: found[item.key],
-    ready: Boolean(found[item.key]),
-  }));
-  const missingCount = resources.filter((resource) => !resource.ready).length;
-  return {
-    ready:
-      missingCount === 0 &&
-      configured &&
-      permissions.manageChannels &&
-      permissions.manageRoles &&
-      permissions.viewAuditLog &&
-      permissions.roleHierarchy &&
-      permissions.roleMatrix,
-    configured,
-    missingCount,
-    permissions,
-    resources,
-  };
 }

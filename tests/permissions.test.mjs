@@ -31,7 +31,6 @@ test("dashboard capabilities remain separated by role", () => {
   assert.equal(can("developer", "commands.manage"), true);
   assert.equal(can("admin", "moderation.ban"), true);
   assert.equal(can("admin", "settings.roles"), false);
-  assert.equal(can("manager", "settings.structure"), true);
   assert.equal(can("manager", "settings.cleanup"), false);
   assert.equal(can("owner", "settings.cleanup"), true);
 });

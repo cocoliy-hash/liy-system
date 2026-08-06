@@ -1,5 +1,6 @@
 import {
   AuditLogEvent,
+  ChannelType,
   EmbedBuilder,
   GuildMember,
   NewsChannel,

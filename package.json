@@ -1,7 +1,7 @@
 {
   "name": "liy-system",
-  "version": "3.7.0",
-  "description": "Self-hosted Discord operations bot with an OAuth dashboard, moderation tools, server setup and custom slash commands.",
+  "version": "3.8.0",
+  "description": "Self-hosted Discord operations bot with an OAuth dashboard, moderation, tickets, security controls and custom slash commands.",
   "license": "MIT",
   "type": "module",
   "main": "src/index.js",
@@ -24,10 +24,11 @@
     "build:dashboard": "node scripts/copy-dashboard.mjs",
     "typecheck": "node scripts/typecheck.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "npm run typecheck && npm run build && npm test && npm run smoke",
+    "check": "npm run typecheck && npm run build && npm test && npm run verify:release && npm run smoke",
     "doctor": "node scripts/doctor.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "backup:decrypt": "node scripts/decrypt-backup.mjs"
+    "backup:decrypt": "node scripts/decrypt-backup.mjs",
+    "verify:release": "node scripts/release-check.mjs"
   },
   "dependencies": {
     "@ngrok/ngrok": "^1.7.0",

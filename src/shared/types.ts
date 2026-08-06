@@ -51,7 +51,6 @@ export type Capability =
   | "logs.configure"
   | "audit.read"
   | "settings.guild"
-  | "settings.structure"
   | "settings.cleanup"
   | "settings.roles"
   | "settings.security"
@@ -247,7 +246,6 @@ export interface ServerContentMessage {
 }
 
 export interface ServerContentSettings {
-  autoPublishOnSetup: boolean;
   messages: ServerContentMessage[];
 }
 
@@ -439,21 +437,6 @@ export interface GuildSummary {
   botPresent: boolean;
 }
 
-export type FoundationResourceKind = "category" | "text" | "announcement" | "forum" | "voice";
-export type FoundationResourceAccess =
-  | "public"
-  | "read-only"
-  | "developer"
-  | "moderation"
-  | "premium"
-  | "hosted"
-  | "jailed"
-  | "team"
-  | "tickets"
-  | "logs"
-  | "security"
-  | "transcripts";
-
 export interface RoleOption {
   id: string;
   name: string;
@@ -461,29 +444,6 @@ export interface RoleOption {
   color: string;
   managed: boolean;
   belowBot: boolean;
-}
-
-export interface FoundationResourceStatus {
-  key: string;
-  name: string;
-  kind: FoundationResourceKind;
-  access: FoundationResourceAccess;
-  id?: string;
-  ready: boolean;
-}
-
-export interface FoundationStatus {
-  ready: boolean;
-  configured: boolean;
-  missingCount: number;
-  permissions: {
-    manageChannels: boolean;
-    manageRoles: boolean;
-    viewAuditLog: boolean;
-    roleHierarchy: boolean;
-    roleMatrix: boolean;
-  };
-  resources: FoundationResourceStatus[];
 }
 
 export interface ArchivedCleanupTarget {
@@ -540,7 +500,6 @@ export interface DashboardPayload {
   health: SystemHealth;
   guilds: GuildSummary[];
   selectedGuild: GuildSettings;
-  foundation: FoundationStatus;
   channels: ChannelOption[];
   roles: RoleOption[];
   tickets: TicketRecord[];

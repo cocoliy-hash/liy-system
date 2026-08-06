@@ -19,7 +19,9 @@ Liy System is a single-process Node.js application. Express serves the dashboard
 - `src/shared/types.ts` — application contracts
 - `src/shared/validation.ts` — Zod schemas and safe templates
 - `src/shared/roles.ts` — logical role model
-- `src/shared/foundation.ts` — default server structure and reconciliation metadata
+- `src/shared/topology.ts` — non-mutating channel-name catalogue used for public-channel checks and reviewed archive cleanup
+
+The topology module does not create, move or rewrite Discord resources.
 
 ## Request path
 
@@ -45,10 +47,21 @@ Saving a command writes a local draft. Publishing creates or patches one guild c
 
 Startup reconciliation updates commands known to the local database. It does not delete unrelated commands and does not publish drafts.
 
+## Discord structure
+
+Roles and channels are user-managed. Feature pages store explicit Discord resource IDs. No endpoint creates a server layout or applies a permission matrix. Destructive maintenance is isolated behind an Owner-only preview and confirmation flow.
+
 ## Persistence
 
 SQLite is opened with foreign keys, WAL mode, full synchronization and secure deletion. Schema changes run during store initialization. The audit table uses a chained HMAC so missing or modified entries can be detected.
 
 ## Dashboard
 
-The dashboard uses browser-native ES modules and no frontend framework. Express serves the files from `dist/dashboard`. Generated HTML is escaped before untrusted values are inserted, and the CSP only permits same-origin scripts and styles.
+The dashboard uses browser-native ES modules and no frontend framework. Express serves the files from `dist/dashboard`.
+
+- `dashboard/app.js` contains application state, API workflows and page rendering.
+- `dashboard/config.js` contains navigation and human-readable metadata.
+- `dashboard/icons.js` contains the local SVG icon catalogue.
+- `dashboard/styles.css` contains the Obsidian Aurora design system.
+
+Generated HTML escapes untrusted values before insertion. The CSP only permits same-origin scripts and styles.

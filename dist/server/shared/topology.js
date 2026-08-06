@@ -1,4 +1,4 @@
-export const FOUNDATION_BLUEPRINT = [
+export const CHANNEL_TOPOLOGY = [
     { key: "welcome", name: "welc", kind: "text", access: "read-only", topic: "Short welcome messages from Liy System.", aliases: ["welcome"] },
     { key: "rules", name: "rules", kind: "text", access: "read-only", topic: "Server rules and essential information." },
     { key: "moderatorOnly", name: "staff-only", kind: "text", access: "moderation", topic: "Private coordination for trusted operators.", aliases: ["moderator-only", "mod-only"] },
@@ -48,7 +48,7 @@ export function isTicketArchiveName(value) {
     const normalized = normalizeDiscordName(value);
     return normalized.includes("ticket") && isArchivedName(normalized);
 }
-export function foundationNames(item) {
+export function topologyNames(item) {
     return [item.name, ...(item.aliases ?? [])].map(normalizeDiscordName);
 }
 export function planArchivedTargets(channels, activeTicketChannelIds) {
@@ -94,28 +94,4 @@ export function planArchivedTargets(channels, activeTicketChannelIds) {
     });
     return { targets, protectedActiveTicketIds, protectedTicketArchiveIds };
 }
-export function summarizeFoundation(found, permissions, configured) {
-    const resources = FOUNDATION_BLUEPRINT.map((item) => ({
-        key: item.key,
-        name: item.name,
-        kind: item.kind,
-        access: item.access,
-        id: found[item.key],
-        ready: Boolean(found[item.key]),
-    }));
-    const missingCount = resources.filter((resource) => !resource.ready).length;
-    return {
-        ready: missingCount === 0 &&
-            configured &&
-            permissions.manageChannels &&
-            permissions.manageRoles &&
-            permissions.viewAuditLog &&
-            permissions.roleHierarchy &&
-            permissions.roleMatrix,
-        configured,
-        missingCount,
-        permissions,
-        resources,
-    };
-}
-//# sourceMappingURL=foundation.js.map
+//# sourceMappingURL=topology.js.map

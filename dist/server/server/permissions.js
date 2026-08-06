@@ -27,13 +27,13 @@ const ROLE_CAPABILITIES = {
         "dashboard.view", "tickets.read", "tickets.respond", "tickets.close", "tickets.configure",
         "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.ban", "moderation.channels",
         "incidents.read", "incidents.resolve", "logs.read", "logs.configure", "audit.read",
-        "settings.guild", "settings.structure", "settings.security", "settings.bot", "settings.autorole", "settings.appearance", "settings.rules", "embeds.manage", "commands.manage",
+        "settings.guild", "settings.security", "settings.bot", "settings.autorole", "settings.appearance", "settings.rules", "embeds.manage", "commands.manage",
     ],
     owner: [
         "dashboard.view", "tickets.read", "tickets.respond", "tickets.close", "tickets.configure",
         "moderation.read", "moderation.warn", "moderation.timeout", "moderation.clear", "moderation.kick", "moderation.ban", "moderation.channels",
         "incidents.read", "incidents.resolve", "logs.read", "logs.configure", "audit.read",
-        "settings.guild", "settings.structure", "settings.cleanup", "settings.roles", "settings.security", "settings.bot", "settings.autorole", "settings.appearance", "settings.rules", "embeds.manage", "commands.manage", "system.backup",
+        "settings.guild", "settings.cleanup", "settings.roles", "settings.security", "settings.bot", "settings.autorole", "settings.appearance", "settings.rules", "embeds.manage", "commands.manage", "system.backup",
     ],
 };
 const AUTHORITY = {

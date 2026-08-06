@@ -134,7 +134,6 @@ function defaultGuild(id, label, ownerRoleId, staffRoleId, configuredRoles = {})
             blockServerInvites: false,
         },
         serverContent: {
-            autoPublishOnSetup: true,
             messages: [
                 {
                     key: "welcome",
@@ -287,7 +286,6 @@ function normalizeServerContent(raw, fallback) {
     const candidate = raw;
     const incoming = Array.isArray(candidate.messages) ? candidate.messages : [];
     return {
-        autoPublishOnSetup: candidate.autoPublishOnSetup ?? fallback.autoPublishOnSetup,
         messages: fallback.messages.map((defaultMessage) => {
             const existing = incoming.find((message) => message?.key === defaultMessage.key);
             return { ...defaultMessage, ...(existing ?? {}), key: defaultMessage.key };
@@ -520,7 +518,6 @@ export class Store {
         return this.updateGuild(guildId, (guild) => {
             const existingIds = new Map(guild.serverContent.messages.map((message) => [message.key, { messageId: message.messageId, messageChannelId: message.messageChannelId }]));
             guild.serverContent = {
-                autoPublishOnSetup: patch.autoPublishOnSetup,
                 messages: patch.messages.map((message) => ({ ...message, ...existingIds.get(message.key) })),
             };
         });
@@ -539,39 +536,6 @@ export class Store {
             guild.roles = structuredClone(roles);
             guild.ownerRoleId = roles.owner;
             guild.staffRoleId = roles.staff;
-        });
-    }
-    async configureFoundation(guildId, channels) {
-        return this.updateGuild(guildId, (guild) => {
-            guild.rulesPanel = { ...guild.rulesPanel, channelId: channels.rules };
-            guild.welcome = { ...guild.welcome, enabled: true, channelId: channels.welcome, deleteAfterSeconds: 5 };
-            guild.logging = {
-                ...guild.logging,
-                channelId: channels.logs,
-                joinChannelId: channels.logs,
-                leaveChannelId: channels.logs,
-                moderationChannelId: channels.modlogs,
-                ticketChannelId: channels.logs,
-                antiNukeChannelId: channels.antiNukeLogs,
-                antiRaidChannelId: channels.antiRaidLogs,
-                jailChannelId: channels.jailLogs,
-                memberEvents: true,
-                moderationEvents: true,
-                securityEvents: true,
-            };
-            guild.security = { ...guild.security, enabled: true, alertChannelId: channels.antiNukeLogs };
-            const channelByKey = {
-                welcome: channels.welcome,
-                commands: channels.commands,
-                news: channels.news,
-                changelog: channels.changelog,
-                status: channels.status,
-                restarts: channels.restarts,
-            };
-            guild.serverContent.messages = guild.serverContent.messages.map((message) => ({
-                ...message,
-                channelId: channelByKey[message.key] || message.channelId,
-            }));
         });
     }
     async updatePresence(presence) {

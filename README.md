@@ -1,19 +1,21 @@
 # Liy System
 
-Liy System is a self-hosted Discord operations bot with a built-in web dashboard. It is designed for one Discord server per installation and keeps its data in SQLite.
+Liy System is a self-hosted Discord operations bot with a built-in web control center. It runs as one Node.js process, stores state in SQLite and is intended for one Discord server per installation.
 
-The project includes moderation commands, role-aware dashboard access, automatic server setup, tickets, security controls, managed embeds and a custom slash-command builder.
+The project covers moderation, tickets, security controls, managed Discord content, role-aware dashboard access and a custom slash-command builder. It deliberately does **not** create or rewrite a server structure. Administrators choose the Discord roles and channels used by each feature.
 
 ## Features
 
-- Discord OAuth2 dashboard with live guild and role verification
-- Custom slash commands with draft and publish states
+- Discord OAuth2 dashboard with live guild membership and role verification
+- Custom slash commands with separate draft and published revisions
 - Static, random and rule-based command responses
-- Role and channel restrictions for custom commands
+- Message, embed and ephemeral responses
+- Role and channel restrictions evaluated against live Discord state
 - Moderation commands, warnings and case history
 - Ticket panels, private ticket channels and transcripts
 - Configurable welcome messages, Auto Role and bot presence
-- Server foundation setup with channel permission reconciliation
+- Managed rules and channel information cards
+- Explicit maintenance preview for archived resources
 - Audit trail, encrypted backups and SQLite integrity checks
 - Helmet, CSP, CSRF protection, strict Zod validation and rate limits
 
@@ -29,8 +31,6 @@ Custom commands use a declarative response model. They cannot run JavaScript, sh
 The bot uses the Guild Members and Message Content privileged intents. Enable both in the Discord Developer Portal before starting a production instance.
 
 ## Quick start
-
-From the project directory:
 
 ```bash
 npm install
@@ -60,23 +60,24 @@ For production deployment, read [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Enviro
    Replace it with your exact HTTPS dashboard origin in production.
 
 4. Invite the bot with the `bot` and `applications.commands` scopes.
-5. Create or select four roles for Owner, Manager, Developer and Quarantine.
+5. Create or select roles for Owner, Manager, Developer and Quarantine.
 6. Put the bot role above every role it needs to assign or manage. The configured Owner role may remain above the bot.
-7. Copy the server, role and application IDs into `.env`.
+7. Copy the application, server and role IDs into `.env`.
+8. Create the channels you want to use, then select them in the relevant dashboard pages.
 
-The bot does not require the Discord Administrator permission. Server setup needs Manage Channels, Manage Roles and View Audit Log. Individual moderation features require their corresponding Discord permissions.
+The bot does not require Discord's Administrator permission. Grant only the permissions used by the features you enable. Moderation actions, role assignment, ticket channels and message publishing each require their corresponding native Discord permissions.
 
 ## First run
 
 After signing in:
 
-1. Open **Role access** and verify the required mappings.
-2. Open **Server setup** and review the planned foundation.
-3. Apply the foundation only after checking the generated channels and permission model.
-4. Configure logs, welcome messages, tickets and security settings.
-5. Create custom commands as drafts, then publish them when they are ready.
+1. Open **Role access** and verify the required role mappings.
+2. Configure log, welcome, security and ticket channels on their respective pages.
+3. Save managed server content, review the preview and publish it explicitly.
+4. Create custom commands as drafts and publish them when ready.
+5. Use **Maintenance** only for reviewed cleanup operations. It never creates channels, roles or permission overwrites.
 
-The foundation is opinionated but not destructive. Existing matching resources are adopted, missing resources are created and unrelated channels are left alone.
+Existing Discord structure is left untouched unless a specific feature performs an explicit, confirmed action.
 
 ## Development
 
@@ -87,14 +88,20 @@ npm test
 npm run smoke
 ```
 
-The repository contains both TypeScript source and generated `dist` files. The generated files are committed intentionally so Pterodactyl-style hosts can start the bot without a local TypeScript installation. Run `npm run build` after changing server or dashboard code and include the updated `dist` output in the same pull request.
+Or run the full local gate:
+
+```bash
+npm run check
+```
+
+The repository contains both TypeScript source and generated `dist` files. Generated files are committed intentionally so Pterodactyl-style hosts can start the application without installing TypeScript. Run `npm run build` after changing server or dashboard code and commit the matching `dist` output.
 
 Project layout:
 
 ```text
 src/server/       Express, Discord client, auth, commands and persistence
-src/shared/       Shared types, role model, validation and foundation data
-dashboard/        Browser dashboard without a frontend framework
+src/shared/       Shared contracts, role model, validation and channel topology
+dashboard/        Browser-native dashboard modules and styles
 dist/             Generated deployment files
 scripts/          Build, diagnostics, smoke test and backup tools
 tests/            Runtime tests against the generated server build

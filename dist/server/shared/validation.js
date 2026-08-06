@@ -364,7 +364,6 @@ const serverContentMessageSchema = z.object({
     message: "Choose a destination channel before enabling this message.",
 });
 export const serverContentPatchSchema = z.object({
-    autoPublishOnSetup: z.boolean(),
     messages: z.array(serverContentMessageSchema).length(6),
 }).strict().superRefine((value, context) => {
     const keys = value.messages.map((message) => message.key);

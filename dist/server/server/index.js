@@ -272,7 +272,7 @@ app.get("/api/dashboard", requireSession, async (request, response, next) => {
             tickets = demoTickets(selectedId);
         const health = await store.health();
         const status = bot.getStatus();
-        const [channels, roles, foundation] = await Promise.all([bot.channels(selectedId), bot.roles(selectedId), bot.foundationStatus(selectedId)]);
+        const [channels, roles] = await Promise.all([bot.channels(selectedId), bot.roles(selectedId)]);
         const payload = {
             user: session.user,
             csrfToken: session.csrfToken,
@@ -282,7 +282,6 @@ app.get("/api/dashboard", requireSession, async (request, response, next) => {
             health,
             guilds,
             selectedGuild,
-            foundation,
             channels,
             roles,
             tickets,
@@ -389,18 +388,7 @@ app.patch("/api/guilds/:guildId/roles", writeLimiter, requireSession, requireCsr
         next(error);
     }
 });
-app.post("/api/guilds/:guildId/foundation", writeLimiter, requireSession, requireCsrf, requireCapability("settings.structure"), async (request, response, next) => {
-    try {
-        const session = response.locals.session;
-        const guildId = routeParam(request, "guildId");
-        const status = await bot.applyFoundation(guildId, session.user.id, session.user.username);
-        response.json(status);
-    }
-    catch (error) {
-        next(error);
-    }
-});
-app.get("/api/guilds/:guildId/structure/archived", requireSession, requireCapability("settings.cleanup"), async (request, response, next) => {
+app.get("/api/guilds/:guildId/maintenance/archived", requireSession, requireCapability("settings.cleanup"), async (request, response, next) => {
     try {
         response.json(await bot.archivedCleanupPreview(routeParam(request, "guildId")));
     }
@@ -408,7 +396,7 @@ app.get("/api/guilds/:guildId/structure/archived", requireSession, requireCapabi
         next(error);
     }
 });
-app.post("/api/guilds/:guildId/structure/archived", writeLimiter, requireSession, requireCsrf, requireCapability("settings.cleanup"), async (request, response, next) => {
+app.post("/api/guilds/:guildId/maintenance/archived", writeLimiter, requireSession, requireCsrf, requireCapability("settings.cleanup"), async (request, response, next) => {
     try {
         const session = response.locals.session;
         const guildId = routeParam(request, "guildId");
@@ -679,7 +667,7 @@ app.use((error, _request, response, _next) => {
         return response.status(409).json({ error: error.message, code: "COMMAND_REVISION_CONFLICT", requestId: id });
     const message = safeError(error);
     console.error(JSON.stringify({ level: "error", event: "request.failed", requestId: id, message }));
-    const expected = /unavailable|not found|not ready|no longer exists|could not find|already being|active ticket|valid discord|select a valid|needs manage|server structure changed|archived cleanup|archived resources|move .{1,100} (?:above|below) .{1,100}|role matrix|integration|server foundation|liy server structure|auto role|elevated permissions|rules panel|text channel|custom command|command name|maximum of 50|discord command registration/i.test(message);
+    const expected = /unavailable|not found|not ready|no longer exists|could not find|already being|active ticket|valid discord|select a valid|needs manage|review set changed|archived cleanup|archived resources|move .{1,100} (?:above|below) .{1,100}|role matrix|integration|auto role|elevated permissions|rules panel|text channel|custom command|command name|maximum of 50|discord command registration/i.test(message);
     response.status(expected ? 409 : 500).json({ error: expected ? message : "The action could not be completed.", requestId: id });
 });
 const server = app.listen(runtime.port, runtime.host);

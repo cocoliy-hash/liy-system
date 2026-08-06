@@ -1,4 +1,5 @@
-"use strict";
+import { brandMark, icon } from "./icons.js";
+import { COMMAND_ROLE_DEFS, CONTENT_META, NAV, PAGE_META, ROLE_DEFS } from "./config.js";
 
 const app = document.getElementById("app");
 const state = {
@@ -25,60 +26,32 @@ const state = {
   commandSearch: "",
   commandBusy: false,
   commandIssues: [],
+  commandPalette: false,
+  paletteIndex: 0,
+  requestedGuildId: "",
+  lastLoadedAt: null,
+  loadController: null,
 };
 
-const ROLE_DEFS = [
-  ["owner", "Owner", "Full dashboard, structure, security and backup control.", true],
-  ["manager", "Manager", "Day-to-day server operations below the owner.", true],
-  ["developer", "Developer", "Bot settings, embeds, rules and technical workspace access.", true],
-  ["admin", "Admin", "Optional moderation and community administration access.", false],
-  ["serviceBot", "Service Bot", "Optional role for non-integration service bots. No dashboard access.", false],
-  ["media", "Media", "Optional identity role without dashboard or moderation access.", false],
-  ["premium", "Premium", "Unlocks the private premium category.", false],
-  ["hosted", "Hosted", "Unlocks hosted status and restart channels.", false],
-  ["vanity", "Links", "Utility role for members allowed to post links.", false],
-  ["tag", "Files", "Utility role for members allowed to attach files.", false],
-  ["quarantine", "Quarantine", "Containment role for restricted members.", true],
-  ["member", "Member", "Optional regular-member role. Never grants dashboard access.", false],
-];
 
-const NAV = [
-  ["overview", "⌂", "Overview"],
-  ["commands", "/", "Custom commands", ["commands.manage"]],
-  ["setup", "▦", "Server setup", ["settings.structure"]],
-  ["roles", "◆", "Role access", ["settings.roles"]],
-  ["autorole", "＋", "Auto role", ["settings.autorole"]],
-  ["appearance", "◐", "Appearance & embeds", ["settings.appearance", "embeds.manage"]],
-  ["welcome", "✦", "Welcome", ["settings.guild"]],
-  ["content", "▤", "Server content", ["settings.guild"]],
-  ["tickets", "◇", "Tickets", ["tickets.read"]],
-  ["rules", "¶", "Rules", ["settings.rules"]],
-  ["moderation", "≡", "Moderation & logs", ["moderation.read", "logs.read"]],
-  ["security", "◈", "Security", ["incidents.read", "settings.security"]],
-  ["activity", "◉", "Bot activity", ["settings.bot"]],
-  ["audit", "◷", "Audit trail", ["audit.read"]],
-];
 
-const CONTENT_META = {
-  welcome: ["Welcome card", "#welc", "Permanent orientation message. The short join greeting remains separate."],
-  commands: ["Command guide", "#cmds", "A clean overview of public and role-gated commands."],
-  news: ["News introduction", "#news", "Sets expectations for official announcements without filling the channel."],
-  changelog: ["Changelog format", "#changelog", "Provides a reusable structure for future releases."],
-  status: ["Service status", "#status", "A managed status card for hosted members."],
-  restarts: ["Restart notices", "#restarts", "A managed maintenance and restart information card."],
-};
+
+
+
 
 function esc(value = "") {
   return String(value).replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[character]);
 }
 function attr(value = "") { return esc(value); }
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
-function storageKey(kind) { return `liy-system.v3.7.${kind}.${state.data?.selectedGuild?.id || "default"}`; }
+function storageKey(kind) { return `liy.v3.8.${kind}.${state.data?.selectedGuild?.id || "default"}`; }
 function readStorage(kind, fallback) {
   try { const value = localStorage.getItem(storageKey(kind)); return value ? JSON.parse(value) : fallback; }
   catch { return fallback; }
 }
 function writeStorage(kind, value) { try { localStorage.setItem(storageKey(kind), JSON.stringify(value)); } catch { /* Private browsing or disabled storage. */ } }
+function readPreference(key, fallback = "") { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
+function writePreference(key, value) { try { localStorage.setItem(key, value); } catch { /* Storage may be unavailable. */ } }
 function saveEmbedDraft() { if (state.embed) writeStorage("embed-draft", state.embed); }
 function saveEmbedLibrary() { writeStorage("embed-templates", state.embedTemplates); writeStorage("embed-history", state.embedHistory); }
 function selectedEmbedRecord() { return state.embedHistory.find((entry) => entry.messageId === state.selectedEmbedMessageId) || null; }
@@ -102,15 +75,55 @@ function human(value = "") { return value.replaceAll(".", " ").replace(/\b\w/g, 
 function checked(value) { return value ? "checked" : ""; }
 function selected(value, expected) { return value === expected ? "selected" : ""; }
 
+function routePage() {
+  const route = location.hash.replace(/^#\/?/, "").split("/")[0];
+  return NAV.some(([id]) => id === route) ? route : "overview";
+}
+function navigate(page, replace = false) {
+  if (!NAV.some(([id]) => id === page)) return;
+  if (state.page === "commands" && page !== "commands" && state.commandDirty && !confirm("Discard unsaved command changes?")) return;
+  state.page = page;
+  state.mobileNav = false;
+  state.commandPalette = false;
+  const nextHash = `#/${page}`;
+  if (location.hash !== nextHash) {
+    if (replace) history.replaceState(null, "", nextHash);
+    else history.pushState(null, "", nextHash);
+  }
+  render();
+  requestAnimationFrame(() => document.getElementById("main-content")?.focus({ preventScroll: true }));
+}
+function currentPageMeta() {
+  const nav = NAV.find(([id]) => id === state.page) || NAV[0];
+  return { id: nav[0], icon: nav[1], label: nav[2], group: nav[4] || "Workspace" };
+}
+
 async function api(path, options = {}) {
   const headers = new Headers(options.headers || {});
   if (options.body) headers.set("content-type", "application/json");
   if (state.data?.csrfToken && !["GET", "HEAD"].includes(options.method || "GET")) headers.set("x-csrf-token", state.data.csrfToken);
-  const response = await fetch(path, { credentials: "same-origin", ...options, headers });
-  if (response.status === 204) return undefined;
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) { const error = new Error(body.issues?.[0]?.message || body.error || "The action could not be completed."); error.issues = body.issues || []; error.code = body.code; throw error; }
-  return body;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  options.signal?.addEventListener("abort", () => controller.abort(), { once: true });
+  try {
+    const response = await fetch(path, { credentials: "same-origin", ...options, headers, signal: controller.signal });
+    if (response.status === 204) return undefined;
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(body.issues?.[0]?.message || body.error || "The action could not be completed.");
+      error.issues = body.issues || [];
+      error.code = body.code;
+      error.requestId = body.requestId;
+      throw error;
+    }
+    return body;
+  } catch (error) {
+    if (error?.name === "AbortError") throw new Error("The request took too long. Check the server connection and try again.");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function toast(tone, text) {
@@ -125,30 +138,43 @@ function toast(tone, text) {
   state.toastTimer = setTimeout(() => node.remove(), 3600);
 }
 
-async function load(showLoading = false) {
+async function load(showLoading = false, guildId = state.requestedGuildId) {
+  state.loadController?.abort();
+  const controller = new AbortController();
+  state.loadController = controller;
   if (showLoading) { state.loading = true; render(); }
   try {
-    state.data = await api("/api/dashboard");
-    state.commands = state.data.capabilities.includes("commands.manage")
-      ? await api(`/api/guilds/${state.data.selectedGuild.id}/commands`)
+    const query = guildId ? `?guildId=${encodeURIComponent(guildId)}` : "";
+    const dashboard = await api(`/api/dashboard${query}`, { signal: controller.signal });
+    if (controller.signal.aborted) return;
+    state.data = dashboard;
+    state.requestedGuildId = dashboard.selectedGuild.id;
+    writePreference("liy.selectedGuild", state.requestedGuildId);
+    state.commands = dashboard.capabilities.includes("commands.manage")
+      ? await api(`/api/guilds/${dashboard.selectedGuild.id}/commands`, { signal: controller.signal })
       : [];
+    if (controller.signal.aborted) return;
+
     const selected = state.commands.find((entry) => entry.id === state.selectedCommandId);
     if (selected) state.commandDraft = clone(selected);
-    else if (!state.commandDraft || state.commandDraft.id) {
+    else {
       state.selectedCommandId = state.commands[0]?.id || "";
       state.commandDraft = state.commands[0] ? clone(state.commands[0]) : blankCommand();
     }
     state.commandDirty = false;
     state.loading = false;
-    state.content = clone(state.data.selectedGuild.serverContent);
-    state.presence = clone(state.data.bot.presence);
+    state.lastLoadedAt = new Date();
+    document.title = `${dashboard.selectedGuild.appearance.dashboardName} · Control Center`;
+    state.content = clone(dashboard.selectedGuild.serverContent);
+    state.presence = clone(dashboard.bot.presence);
     const storedTemplates = readStorage("embed-templates", []);
     const storedHistory = readStorage("embed-history", []);
     state.embedTemplates = Array.isArray(storedTemplates) ? storedTemplates.filter((entry) => entry?.name && entry?.payload) : [];
     state.embedHistory = Array.isArray(storedHistory) ? storedHistory.filter((entry) => entry?.messageId && entry?.channelId && entry?.payload) : [];
-    if (!state.embed) state.embed = readStorage("embed-draft", null) || blankEmbed();
+    state.embed = readStorage("embed-draft", null) || blankEmbed();
     render();
   } catch (error) {
+    if (controller.signal.aborted) return;
     state.loading = false;
     if (String(error.message).includes("Sign in")) renderLogin();
     else renderFatal(error.message);
@@ -166,14 +192,38 @@ function blankEmbed() {
 }
 
 function renderLogin() {
-  app.innerHTML = `<main class="login-shell"><section class="login-card"><div class="brand-mark large">L</div><span class="eyebrow">Secure control center</span><h1>Manage your Discord server.</h1><p>Sign in with Discord. Access is checked against your live server roles every time the dashboard loads.</p><a class="primary-button login-button" href="/auth/discord">Continue with Discord</a></section></main>`;
+  app.innerHTML = `<main class="auth-shell">
+    <div class="auth-ambient" aria-hidden="true"><span></span><span></span><span></span></div>
+    <section class="auth-card">
+      <div class="auth-brand">${brandMark("large")}<div><strong>liy system</strong><span>Control Center</span></div></div>
+      <div class="auth-copy"><span class="eyebrow">Private operations workspace</span><h1>Your server.<br><em>Under control.</em></h1><p>Sign in with Discord to manage commands, security, content and server operations from one protected workspace.</p></div>
+      <div class="auth-trust"><span>${icon("shield")}Live role verification</span><span>${icon("lock")}Session protected</span><span>${icon("history")}Fully audited</span></div>
+      <a class="primary-button auth-button" href="/auth/discord"><span>Continue with Discord</span>${icon("external")}</a>
+      <small class="auth-footnote">Access is checked against your current Discord roles on every protected request.</small>
+    </section>
+    <aside class="auth-showcase" aria-hidden="true">
+      <div class="showcase-orbit"><span></span><span></span><span></span></div>
+      <div class="showcase-window"><div class="showcase-bar"><i></i><i></i><i></i><span>Operations overview</span></div><div class="showcase-body"><div class="showcase-sidebar"></div><div class="showcase-content"><div class="showcase-hero"></div><div class="showcase-metrics"><i></i><i></i><i></i></div><div class="showcase-panels"><i></i><i></i></div></div></div></div>
+      <div class="showcase-status"><i></i><div><strong>All systems operational</strong><span>Discord connection secured</span></div></div>
+    </aside>
+  </main>`;
 }
 function renderFatal(message) {
-  app.innerHTML = `<main class="login-shell"><section class="login-card"><div class="brand-mark large">!</div><span class="eyebrow">Dashboard unavailable</span><h1>Something went wrong.</h1><p>${esc(message)}</p><button class="primary-button" id="retry-load">Try again</button></section></main>`;
+  app.innerHTML = `<main class="auth-shell single"><section class="auth-card error-card">${brandMark("large")}<span class="eyebrow">Dashboard unavailable</span><h1>We could not open the workspace.</h1><p>${esc(message)}</p><button class="primary-button auth-button" id="retry-load"><span>Try again</span>${icon("refresh")}</button></section></main>`;
   document.getElementById("retry-load")?.addEventListener("click", () => load(true));
 }
 function renderLoading() {
-  app.innerHTML = `<main class="loading-shell"><div class="brand-mark large">L</div><strong>Opening the control center</strong><span>Verifying Discord access and server state…</span></main>`;
+  app.innerHTML = `<main class="loading-shell"><div class="loading-mark">${brandMark("large")}<span></span></div><div><strong>Opening the control center</strong><span>Verifying Discord access and server state…</span></div><div class="loading-track"><i></i></div></main>`;
+}
+
+function renderPalette(allowed) {
+  if (!state.commandPalette) return "";
+  return `<div class="palette-backdrop" data-action="close-palette"><section class="command-palette" role="dialog" aria-modal="true" aria-label="Quick navigation" data-palette-panel>
+    <div class="palette-search">${icon("search")}<input id="palette-search" autocomplete="off" placeholder="Go to a page…" aria-label="Search dashboard pages" /><kbd>ESC</kbd></div>
+    <div class="palette-results" id="palette-results">${allowed.map(([id, iconName, label, , group]) => `<button data-page="${id}" data-palette-item data-search="${attr(`${label} ${group}`.toLowerCase())}"><span>${icon(iconName)}</span><div><strong>${esc(label)}</strong><small>${esc(group)}</small></div>${icon("chevron")}</button>`).join("")}</div>
+    <div class="palette-empty" id="palette-empty" hidden>No matching page.</div>
+    <footer><span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span><span>Quick navigation</span></footer>
+  </section></div>`;
 }
 
 function render() {
@@ -183,26 +233,37 @@ function render() {
   const summary = data.guilds.find((entry) => entry.id === guild.id) || data.guilds[0];
   const allowed = NAV.filter(([, , , capabilities]) => anyCap(capabilities));
   if (!allowed.some(([id]) => id === state.page)) state.page = "overview";
+  const current = currentPageMeta();
+  const groups = [...new Set(allowed.map((entry) => entry[4] || "Workspace"))];
   app.innerHTML = `
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div class="app-backdrop" aria-hidden="true"><span></span><span></span><span></span></div>
     <div class="app-shell">
       <aside class="sidebar ${state.mobileNav ? "is-open" : ""}">
-        <div class="brand-row"><div class="brand-mark">L</div><div><strong>${esc(guild.appearance.dashboardName)}</strong><span>Secure operations</span></div><button class="icon-button mobile-only" data-action="close-nav">×</button></div>
-        <nav class="navigation"><p class="nav-label">Workspace</p>${allowed.map(([id, icon, label]) => `<button class="nav-item ${state.page === id ? "is-active" : ""}" data-page="${id}"><b>${icon}</b><span>${label}</span></button>`).join("")}</nav>
-        <div class="sidebar-foot"><div class="user-block"><span class="avatar fallback">${esc(data.user.username.charAt(0).toUpperCase())}</span><div><strong>${esc(data.user.username)}</strong><span>${esc(summary?.access || "verified")} access</span></div></div><button class="icon-button" data-action="logout" title="Sign out">↪</button></div>
+        <div class="brand-row">${brandMark()}<div><strong>${esc(guild.appearance.dashboardName)}</strong><span>Control Center</span></div><button class="icon-button mobile-only" data-action="close-nav" aria-label="Close navigation">${icon("close")}</button></div>
+        <div class="workspace-card"><span class="workspace-avatar">${esc(guild.label.charAt(0).toUpperCase())}</span><label><small>Active server</small>${data.guilds.length > 1 ? `<select id="guild-switcher" aria-label="Active Discord server">${data.guilds.map((entry) => `<option value="${attr(entry.id)}" ${selected(entry.id, guild.id)}>${esc(entry.label)}</option>`).join("")}</select>` : `<strong>${esc(summary?.label || guild.label)}</strong>`}</label><span class="workspace-live"><i></i>Live</span></div>
+        <nav class="navigation" aria-label="Primary navigation">${groups.map((group) => `<section class="nav-group"><p class="nav-label">${esc(group)}</p>${allowed.filter((entry) => (entry[4] || "Workspace") === group).map(([id, iconName, label]) => `<button class="nav-item ${state.page === id ? "is-active" : ""}" data-page="${id}" ${state.page === id ? 'aria-current="page"' : ""}><span class="nav-icon">${icon(iconName)}</span><span>${esc(label)}</span>${state.page === id ? `<i></i>` : ""}</button>`).join("")}</section>`).join("")}</nav>
+        <div class="sidebar-foot"><div class="user-block">${data.user.avatarUrl ? `<img class="avatar" src="${attr(data.user.avatarUrl)}" alt="" />` : `<span class="avatar fallback">${esc(data.user.username.charAt(0).toUpperCase())}</span>`}<div><strong>${esc(data.user.username)}</strong><span>${esc(summary?.access || "verified")} access</span></div></div><button class="icon-button" data-action="logout" title="Sign out" aria-label="Sign out">${icon("logout")}</button></div>
       </aside>
-      ${state.mobileNav ? `<button class="nav-scrim" data-action="close-nav"></button>` : ""}
+      ${state.mobileNav ? `<button class="nav-scrim" data-action="close-nav" aria-label="Close navigation"></button>` : ""}
       <main class="main-shell">
-        <header class="topbar"><button class="icon-button mobile-only" data-action="open-nav">☰</button><div class="server-select-wrap"><b>◆</b><strong>${esc(summary?.label || guild.label)}</strong><span>ONE SERVER</span></div><div class="topbar-right"><span class="status-chip ${data.bot.online ? "online" : "offline"}"><i></i>${data.bot.online ? "Bot online" : "Bot offline"}</span>${data.demoMode ? `<span class="demo-chip">DEMO</span>` : ""}<button class="icon-button" data-action="refresh" title="Refresh">↻</button></div></header>
-        <div class="page-wrap">${renderPage()}</div>
+        <header class="topbar">
+          <div class="topbar-left"><button class="icon-button mobile-only" data-action="open-nav" aria-label="Open navigation">${icon("menu")}</button><div class="breadcrumb"><span>${esc(current.group)}</span>${icon("chevron")}<strong>${esc(current.label)}</strong></div></div>
+          <div class="topbar-right"><button class="quick-search-button" data-action="open-palette">${icon("search")}<span>Jump to…</span><kbd>⌘ K</kbd></button><span class="refresh-meta">Updated ${state.lastLoadedAt ? relativeTime(state.lastLoadedAt) : "just now"}</span><span class="status-chip ${data.bot.online ? "online" : "offline"}"><i></i>${data.bot.online ? "Systems online" : "Bot offline"}</span>${data.demoMode ? `<span class="demo-chip">Demo</span>` : ""}<button class="icon-button" data-action="refresh" title="Refresh data" aria-label="Refresh data">${icon("refresh")}</button></div>
+        </header>
+        <div class="page-wrap" id="main-content" tabindex="-1">${renderPage()}</div>
       </main>
-    </div>`;
+    </div>${renderPalette(allowed)}`;
   bindGlobal();
   bindPage();
 }
 
-function pageHeader(eyebrow, title, description) { return `<header class="page-header"><span class="eyebrow">${esc(eyebrow)}</span><h1>${esc(title)}</h1><p>${esc(description)}</p></header>`; }
+function pageHeader(eyebrow, title, description) {
+  const current = currentPageMeta();
+  return `<header class="page-header"><div class="page-icon">${icon(current.icon)}</div><div class="page-heading"><span class="eyebrow">${esc(eyebrow)}</span><h1>${esc(title)}</h1><p>${esc(description)}</p></div><div class="page-header-meta"><span>${icon("shield")}Protected workspace</span><small>v3.8.0</small></div></header>`;
+}
 function sectionTitle(title, description, action = "") { return `<div class="section-title"><div><h3>${esc(title)}</h3><p>${esc(description)}</p></div>${action}</div>`; }
-function metric(icon, label, value, meta, tone = "") { return `<article class="metric-card"><div class="metric-icon ${tone}">${icon}</div><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(meta)}</small></article>`; }
+function metric(iconName, label, value, meta, tone = "") { return `<article class="metric-card ${tone}"><div class="metric-card-head"><div class="metric-icon">${icon(iconName)}</div><span>${esc(label)}</span></div><strong>${esc(value)}</strong><small>${esc(meta)}</small><i class="metric-glow"></i></article>`; }
 function field(label, control, hint = "") { return `<label class="field"><span>${esc(label)}</span>${control}${hint ? `<small>${esc(hint)}</small>` : ""}</label>`; }
 function toggle(name, value, label) { return `<button type="button" class="toggle ${value ? "on" : ""}" role="switch" aria-checked="${value}" data-toggle="${name}" aria-label="${esc(label)}"><span></span></button>`; }
 function channelOptions(value, includeCategories = false) {
@@ -212,14 +273,14 @@ function channelOptions(value, includeCategories = false) {
 function roleOptions(value, key = "") {
   return `<option value="">${ROLE_DEFS.find(([roleKey]) => roleKey === key)?.[3] ? "Select required role" : "Not mapped (optional)"}</option>${state.data.roles.filter((role) => !role.managed && (role.id === value || key === "owner" || key === "member" || role.belowBot)).map((role) => `<option value="${attr(role.id)}" ${selected(value, role.id)}>${esc(role.name)}${role.belowBot ? "" : " · above bot"}</option>`).join("")}`;
 }
-function embedPreview(message, author = "Liy System") {
+function embedPreview(message, author = "liy x system") {
   const authorLine = message.authorName ? `<small class="embed-author">${message.authorIconUrl ? `<img src="${attr(message.authorIconUrl)}" alt="" />` : ""}<span>${esc(message.authorName)}</span></small>` : "";
-  const footer = message.footerText || "Liy System";
+  const footer = message.footerText || "liy x system";
   return `<div class="discord-stage embed-stage"><div class="discord-message"><div class="bot-avatar small">L</div><div><strong>${esc(author)} <em>APP</em><time>Today at 21:18</time></strong>${message.content ? `<p>${esc(message.content)}</p>` : ""}<div class="discord-embed ${message.thumbnailUrl ? "has-thumbnail" : ""}"><div class="embed-main">${authorLine}<strong class="${message.url ? "linked" : ""}">${esc(message.title || "Untitled embed")}</strong><p class="rules-copy">${esc(message.description || "Your embed description appears here.")}</p>${message.fields?.length ? `<div class="embed-field-preview">${message.fields.map((entry) => `<span class="${entry.inline ? "inline" : ""}"><b>${esc(entry.name || "Field")}</b><small>${esc(entry.value || "Value")}</small></span>`).join("")}</div>` : ""}${message.imageUrl ? `<img class="embed-image" src="${attr(message.imageUrl)}" alt="" />` : ""}<footer>${message.footerIconUrl ? `<img src="${attr(message.footerIconUrl)}" alt="" />` : ""}<span>${esc(footer)}${message.timestamp ? " · Today at 21:18" : ""}</span></footer></div>${message.thumbnailUrl ? `<img class="embed-thumbnail" src="${attr(message.thumbnailUrl)}" alt="" />` : ""}</div>${message.buttons?.length ? `<div class="embed-button-preview">${message.buttons.map((button) => `<span>${esc(button.emoji)} ${esc(button.label || "Link")} ↗</span>`).join("")}</div>` : ""}</div></div></div>`;
 }
 
 function renderPage() {
-  const pages = { overview: renderOverview, commands: renderCommands, setup: renderSetup, roles: renderRoles, autorole: renderAutoRole, appearance: renderAppearance, welcome: renderWelcome, content: renderContent, tickets: renderTickets, rules: renderRules, moderation: renderModeration, security: renderSecurity, activity: renderActivity, audit: renderAudit };
+  const pages = { overview: renderOverview, commands: renderCommands, maintenance: renderMaintenance, roles: renderRoles, autorole: renderAutoRole, appearance: renderAppearance, welcome: renderWelcome, content: renderContent, tickets: renderTickets, rules: renderRules, moderation: renderModeration, security: renderSecurity, activity: renderActivity, audit: renderAudit };
   return pages[state.page]();
 }
 
@@ -236,11 +297,7 @@ function blankCommand() {
     access: { everyone: true, roleKeys: [], channelIds: [] },
   };
 }
-const COMMAND_ROLE_DEFS = [
-  ["owner", "Owner"], ["manager", "Manager"], ["developer", "Developer"], ["admin", "Admin"],
-  ["quarantine", "Quarantine"], ["premium", "Premium"], ["hosted", "Hosted"],
-  ["vanity", "Vanity"], ["tag", "Tag"], ["member", "Member"],
-];
+
 function commandStatus(command) {
   if (!command.id) return ["New draft", "local"];
   if (command.syncState === "failed") return ["Needs attention", "failed"];
@@ -339,42 +396,52 @@ function commandPayload() {
 
 function renderOverview() {
   const data = state.data, guild = selectedGuild();
-  const recent = data.audit.slice(0, 5);
-  return `${pageHeader("Workspace overview", `Welcome back, ${data.user.username}.`, "The important signals across your server, without the noise.")}
-  <section class="hero-grid"><article class="hero-card"><div class="hero-card-top"><span class="quiet-label">Current server</span><span class="access-badge">${esc(data.guilds[0]?.access || "verified")}</span></div><div class="server-identity"><span class="avatar fallback large">${esc(guild.label.charAt(0).toUpperCase())}</span><div><h2>${esc(guild.label)}</h2><p>${data.guilds[0]?.memberCount || 0} members · Single community</p></div></div><div class="health-line"><span><i class="${data.health.databaseOk && data.health.auditChainOk ? "green-dot" : "warning-dot"}"></i>${data.health.databaseOk && data.health.auditChainOk ? "Database and audit chain verified" : "Integrity check needs attention"}</span><span>${data.bot.ping ?? "—"} ms</span></div></article>
-  <article class="welcome-snapshot"><span class="quiet-label">Current bot presence</span><div class="profile-preview"><div class="bot-avatar">L<i class="${esc(data.bot.presence.status)}"></i></div><div><strong>Liy System <em>APP</em></strong><p>${esc(data.bot.presence.activities[0]?.type || "Playing")} ${esc(data.bot.presence.activities[0]?.text || "/help")}</p></div></div><div class="countdown-line"><span></span><b>${data.bot.presence.rotationEnabled ? `${data.bot.presence.intervalSeconds}s rotation` : "fixed"}</b></div></article></section>
-  <section class="metric-grid">${metric("●", "Bot", data.bot.online ? "Online" : "Offline", data.bot.ping ? `${data.bot.ping} ms latency` : "Waiting for Discord", "green")}${metric("◇", "Open tickets", String(data.metrics.openTickets), guild.tickets.enabled ? "Ticket system enabled" : "Available when enabled")}${metric("≡", "Cases today", String(data.metrics.casesToday), `${data.metrics.actionsToday} audited actions`)}${metric("◈", "Security score", `${data.metrics.securityScore}%`, data.metrics.openIncidents ? `${data.metrics.openIncidents} open incidents` : "No open incidents", data.metrics.securityScore >= 80 ? "green" : "")}</section>
-  <section class="two-column-section"><article class="panel">${sectionTitle("Quick controls", "Common actions, one click away.")}<div class="quick-list">${quick("setup", "▦", "Server foundation", data.foundation.ready ? "Structure verified" : `${data.foundation.missingCount} resources need attention`)}${quick("appearance", "◐", "Embed Studio", "Build and publish production-ready embeds")}${quick("content", "▤", "Server content", "Manage important permanent channel messages")}${quick("activity", "◉", "Bot activity", `${guild.serverContent?.autoPublishOnSetup ? "Auto content enabled" : "Manual content publishing"}`)}${quick("tickets", "◇", "Ticket desk", guild.tickets.enabled ? `${data.metrics.openTickets} open` : "Ready when you enable it")}</div></article>
-  <article class="panel">${sectionTitle("Recent activity", "The latest changes visible to your role.")}<div class="activity-list">${recent.length ? recent.map((entry) => `<div><span class="activity-icon ${entry.result}">●</span><div><strong>${esc(human(entry.action))}</strong><small>${esc(entry.actorName)} · ${relativeTime(entry.at)}</small></div></div>`).join("") : `<div class="empty-state">No activity recorded yet.</div>`}</div></article></section>`;
+  const recent = data.audit.slice(0, 6);
+  const healthy = data.health.databaseOk && data.health.auditChainOk && data.bot.online;
+  const scoreTone = data.metrics.securityScore >= 85 ? "high" : data.metrics.securityScore >= 65 ? "medium" : "low";
+  const primaryActivity = data.bot.presence.activities[0] || { type: "Playing", text: "/help" };
+  return `${pageHeader("Workspace overview", `Welcome back, ${data.user.username}.`, "Everything important across your server, presented as one operational view.")}
+  <section class="overview-hero">
+    <article class="overview-command-center">
+      <div class="overview-hero-copy"><span class="system-kicker"><i class="${healthy ? "online" : "attention"}"></i>${healthy ? "All systems operational" : "Attention required"}</span><h2>${esc(guild.label)} is <em>${healthy ? "running smoothly" : "waiting for review"}.</em></h2><p>Manage Discord operations, publish content and review security without leaving the control center.</p><div class="hero-actions">${cap("commands.manage") ? `<button class="primary-button" data-page="commands">${icon("command")}Open command studio</button>` : ""}<button class="secondary-button" data-page="security">${icon("shield")}Review security</button></div></div>
+      <div class="overview-system-map" aria-label="System status"><div class="system-map-core">${brandMark("large")}<span>Control<br>Center</span></div><div class="system-node node-bot ${data.bot.online ? "ok" : "warn"}">${icon("bot")}<span><b>Discord</b><small>${data.bot.online ? `${data.bot.ping ?? "—"} ms` : "Offline"}</small></span></div><div class="system-node node-db ${data.health.databaseOk ? "ok" : "warn"}">${icon("database")}<span><b>Database</b><small>${data.health.databaseOk ? "Healthy" : "Check required"}</small></span></div><div class="system-node node-audit ${data.health.auditChainOk ? "ok" : "warn"}">${icon("history")}<span><b>Audit chain</b><small>${data.health.auditChainOk ? "Verified" : "Attention"}</small></span></div></div>
+    </article>
+    <article class="security-orbit-card"><div class="security-orbit ${scoreTone}"><div><strong>${data.metrics.securityScore}</strong><span>/ 100</span></div></div><span class="quiet-label">Security posture</span><h3>${data.metrics.securityScore >= 85 ? "Strong protection" : data.metrics.securityScore >= 65 ? "Good, with room to improve" : "Review recommended"}</h3><p>${data.metrics.openIncidents ? `${data.metrics.openIncidents} open incident${data.metrics.openIncidents === 1 ? "" : "s"} need review.` : "No open security incidents."}</p><button class="text-button" data-page="security">Open security center ${icon("chevron")}</button></article>
+  </section>
+  <section class="metric-grid">${metric("bot", "Discord connection", data.bot.online ? "Online" : "Offline", data.bot.ping ? `${data.bot.ping} ms websocket latency` : "Waiting for Discord", data.bot.online ? "green" : "danger")}${metric("ticket", "Open tickets", String(data.metrics.openTickets), guild.tickets.enabled ? "Ticket system is active" : "Ticket system is disabled")}${metric("gavel", "Cases today", String(data.metrics.casesToday), `${data.metrics.actionsToday} audited actions today`)}${metric("shield", "Open incidents", String(data.metrics.openIncidents), data.metrics.openIncidents ? "Review recommended" : "Protection is quiet", data.metrics.openIncidents ? "danger" : "green")}</section>
+  <section class="overview-grid">
+    <article class="panel quick-control-panel">${sectionTitle("Quick controls", "The most common workflows, ready in one click.")}<div class="quick-grid">${quick("commands", "command", "Command studio", `${state.commands.length} custom command${state.commands.length === 1 ? "" : "s"}`, "accent")}${quick("appearance", "palette", "Embed studio", "Design and publish Discord embeds")}${quick("content", "fileText", "Server content", `${guild.serverContent.messages.filter((entry) => entry.enabled).length} managed messages enabled`)}${quick("tickets", "ticket", "Ticket desk", guild.tickets.enabled ? `${data.metrics.openTickets} currently open` : "Ready when enabled")}${quick("activity", "radio", "Bot presence", `${esc(primaryActivity.type)} ${esc(primaryActivity.text)}`)}${cap("settings.cleanup") ? quick("maintenance", "wrench", "Maintenance", "Review archived Discord resources") : ""}</div></article>
+    <article class="panel activity-stream-panel">${sectionTitle("Recent activity", "The latest audited events visible to your role.", `<button class="text-button" data-page="audit">View all ${icon("chevron")}</button>`)}<div class="activity-stream">${recent.length ? recent.map((entry, index) => `<div class="activity-stream-item"><span class="activity-marker ${entry.result}">${entry.result === "success" ? icon("check") : icon("alert")}</span><div><strong>${esc(human(entry.action))}</strong><p>${esc(entry.detail || "Configuration event")}</p><small>${esc(entry.actorName)} · ${relativeTime(entry.at)}</small></div>${index === 0 ? `<span class="new-badge">Latest</span>` : ""}</div>`).join("") : `<div class="empty-state"><strong>No activity yet</strong><span>Important changes will appear here.</span></div>`}</div></article>
+  </section>
+  <section class="presence-strip"><div class="presence-profile"><div class="bot-avatar">L<i class="${esc(data.bot.presence.status)}"></i></div><div><span class="quiet-label">Current Discord presence</span><strong>liy x system <em>APP</em></strong><p>${esc(primaryActivity.type)} ${esc(primaryActivity.text)}</p></div></div><div class="presence-stats"><span><small>Rotation</small><strong>${data.bot.presence.rotationEnabled ? `${data.bot.presence.intervalSeconds}s` : "Fixed"}</strong></span><span><small>Uptime</small><strong>${formatUptime(data.bot.uptimeSeconds || 0)}</strong></span><span><small>Members</small><strong>${data.guilds[0]?.memberCount || 0}</strong></span></div><button class="secondary-button" data-page="activity">Manage presence</button></section>`;
 }
-function quick(page, icon, title, detail) { return `<button class="quick-action" data-page="${page}"><span>${icon}</span><div><strong>${esc(title)}</strong><small>${esc(detail)}</small></div><b>↗</b></button>`; }
 
-function renderSetup() {
-  const foundation = state.data.foundation;
-  const resources = foundation.resources || [];
+function quick(page, iconName, title, detail, tone = "") { return `<button class="quick-action ${tone}" data-page="${page}"><span class="quick-icon">${icon(iconName)}</span><div><strong>${esc(title)}</strong><small>${esc(detail)}</small></div><span class="quick-arrow">${icon("chevron")}</span></button>`; }
+
+function renderMaintenance() {
   const archived = state.archived;
-  return `${pageHeader("Server architecture", "Adopt the server you already have.", "The setup reconciles your exact channel layout and permission matrix without deleting existing resources.")}
-  <section class="foundation-summary"><article class="panel"><span class="quiet-label">Foundation status</span><strong>${foundation.ready ? "Ready" : `${foundation.missingCount} missing`}</strong><p>${foundation.configured ? "Channels, permissions and bot routes are configured." : "Review roles first, then apply the foundation."}</p></article><article class="panel"><span class="quiet-label">Required bot permissions</span><div class="permission-pills">${Object.entries(foundation.permissions).map(([key, value]) => `<span class="${value ? "ok" : "missing"}">${value ? "✓" : "×"} ${esc(human(key))}</span>`).join("")}</div></article></section>
-  <section class="panel foundation-panel">${sectionTitle("Channel and category matrix", "Existing matching resources are adopted. Missing resources are created with logical permission overwrites.", `<button class="primary-button" id="apply-foundation">${foundation.ready ? "Reconcile foundation" : "Apply foundation"}</button>`)}<div class="foundation-grid">${resources.map((resource) => `<article class="${resource.ready ? "" : "missing"}"><span class="foundation-resource-icon">${resource.kind === "category" ? "▾" : resource.kind === "voice" ? "◉" : "#"}</span><div><strong>${esc(resource.name)}</strong><small>${esc(resource.access)} · ${esc(resource.kind)}</small></div><span class="resource-state">${resource.ready ? "ready" : "missing"}</span></article>`).join("")}</div><div class="foundation-actions"><p>Rules and all enabled server-content cards publish automatically after setup.</p></div></section>
-  ${cap("settings.cleanup") ? `<section class="panel archived-cleanup-panel">${sectionTitle("Archived cleanup", "Owner-only, two-step deletion. Active tickets and the ticket archive remain protected.", `<button class="secondary-button" id="scan-archived">↻ ${archived ? "Refresh scan" : "Scan archived"}</button>`)}${archived ? renderArchived(archived) : `<div class="archived-empty"><b>⌫</b><div><strong>Nothing is selected.</strong><span>Scan first to see the exact irreversible deletion set.</span></div></div>`}</section>` : ""}`;
+  return `${pageHeader("Operations", "Maintenance", "Run explicit, reviewable maintenance tasks. Nothing here creates roles, channels or permission overwrites.")}
+  <section class="maintenance-intro panel"><div class="maintenance-icon">${icon("wrench")}</div><div><span class="quiet-label">Safe by default</span><h2>No automatic structure changes</h2><p>Liy System now works with the roles and channels you select in each feature. Existing Discord structure is never reconciled or rewritten automatically.</p></div><span class="maintenance-badge">Manual control</span></section>
+  <section class="panel archived-cleanup-panel">${sectionTitle("Archived resource cleanup", "Owner-only, two-step deletion. Active tickets and the configured ticket archive remain protected.", `<button class="secondary-button" id="scan-archived">${icon("refresh")} ${archived ? "Refresh scan" : "Scan archived"}</button>`)}${archived ? renderArchived(archived) : `<div class="archived-empty"><b>⌫</b><div><strong>Nothing is selected.</strong><span>Run a scan to inspect the exact irreversible deletion set before confirming anything.</span></div></div>`}</section>`;
 }
+
 function renderArchived(preview) {
   if (!preview.targetCount) return `<div class="archived-empty safe"><b>✓</b><div><strong>No archived resources found.</strong><span>There is nothing to remove.</span></div></div>`;
-  return `<div class="cleanup-summary"><div><strong>${preview.targetCount}</strong><span>Total targets</span></div><div><strong>${preview.categoryCount}</strong><span>Categories</span></div><div><strong>${preview.channelCount}</strong><span>Channels</span></div><div><strong>${preview.protectedActiveTicketIds.length}</strong><span>Tickets protected</span></div><div><strong>${preview.protectedTicketArchiveIds.length}</strong><span>Archive protected</span></div></div><div class="archived-target-list">${preview.targets.map((target) => `<div><span class="foundation-resource-icon">${target.kind === "category" ? "▾" : "#"}</span><div><strong>${esc(target.parentName ? `${target.parentName} / ${target.name}` : target.name)}</strong><small>${esc(target.matchedBy)}</small></div><span class="danger-tag">delete</span></div>`).join("")}</div><div class="cleanup-confirmation"><div><label>Type <code>DELETE ARCHIVED</code> to confirm</label><input id="cleanup-confirm" value="${attr(state.cleanupConfirmation)}" /></div><button class="danger-button" id="run-cleanup" ${state.cleanupConfirmation === "DELETE ARCHIVED" ? "" : "disabled"}>Delete reviewed set</button></div>`;
+  return `<div class="cleanup-summary"><div><strong>${preview.targetCount}</strong><span>Total targets</span></div><div><strong>${preview.categoryCount}</strong><span>Categories</span></div><div><strong>${preview.channelCount}</strong><span>Channels</span></div><div><strong>${preview.protectedActiveTicketIds.length}</strong><span>Tickets protected</span></div><div><strong>${preview.protectedTicketArchiveIds.length}</strong><span>Archive protected</span></div></div><div class="archived-target-list">${preview.targets.map((target) => `<div><span class="resource-icon">${target.kind === "category" ? "▾" : "#"}</span><div><strong>${esc(target.parentName ? `${target.parentName} / ${target.name}` : target.name)}</strong><small>${esc(target.matchedBy)}</small></div><span class="danger-tag">delete</span></div>`).join("")}</div><div class="cleanup-confirmation"><div><label>Type <code>DELETE ARCHIVED</code> to confirm</label><input id="cleanup-confirm" value="${attr(state.cleanupConfirmation)}" /></div><button class="danger-button" id="run-cleanup" ${state.cleanupConfirmation === "DELETE ARCHIVED" ? "" : "disabled"}>Delete reviewed set</button></div>`;
 }
 
 function renderRoles() {
   const roles = selectedGuild().roles;
   return `${pageHeader("Identity & authority", "One role, one clear responsibility.", "Map only the roles that actually exist on your server. Integration-managed bot roles are ignored.")}
-  <section class="panel hierarchy-panel">${sectionTitle("Required Discord order", "Keep the owner role above the bot. Every role the bot manages must stay below it.")}<div class="hierarchy-flow">${["Owner", "Liy System (bot)", "Manager", "Developer", "Admin", "Service Bot", "Media", "Premium", "Hosted", "Links", "Files", "Quarantine"].map((name, index, list) => `<span class="${name.includes("system") ? "bot" : name === "Quarantine" ? "helper" : ""}">${esc(name)}${index < list.length - 1 ? "<b>›</b>" : ""}</span>`).join("")}</div><p class="hierarchy-note">Discord-managed application and Server Booster roles are excluded.</p></section>
-  <section class="roles-layout"><form class="panel role-matrix-panel" id="roles-form">${sectionTitle("Role mapping", "Owner, Manager, Developer and Quarantine are required. Every selected role must be unique.")}<div class="role-matrix-list">${ROLE_DEFS.map(([key, label, description, required]) => `<label class="role-mapping-row"><span class="role-swatch"></span><div><strong>${esc(label)}</strong><small>${esc(description)}</small></div><select name="${key}">${roleOptions(roles[key], key)}</select></label>`).join("")}</div>${["headModerator","moderator","trialModerator","ticketSupport","staff","helper"].map((key) => `<input type="hidden" name="${key}" value="${attr(roles[key] || "")}">`).join("")}<div class="form-actions role-actions"><span class="matrix-state ready">Live Discord hierarchy is verified when saving.</span><button class="primary-button">Save role access</button></div></form><aside class="panel helper-policy-card"><span class="quiet-label">Your access model</span><div class="helper-policy-icon">◆</div><h2>Simple roles, clear authority.</h2><p><strong>Owner</strong> has full control, <strong>Manager</strong> runs operations and <strong>Developer</strong> controls technical features.</p><div class="policy-list"><span>✓ Manager handles moderation, tickets and content</span><span>✓ Developer manages bot identity, embeds and rules</span><span>✓ Admin is optional</span><span class="denied">× Utility roles never grant dashboard access</span></div></aside></section>`;
+  <section class="panel hierarchy-panel">${sectionTitle("Required Discord order", "Keep liy above the bot. Every role the bot manages stays below it.")}<div class="hierarchy-flow">${["liy", "liy x system (bot)", "*", "devs", "vain", "bot", "media", "premium", "hosted", "vanity", "tag", "Jailed"].map((name, index, list) => `<span class="${name.includes("system") ? "bot" : name === "Jailed" ? "helper" : ""}">${esc(name)}${index < list.length - 1 ? "<b>›</b>" : ""}</span>`).join("")}</div><p class="hierarchy-note">Managed roles such as Server Booster, Dyno, Statbot, Wick and Mudae are excluded.</p></section>
+  <section class="roles-layout"><form class="panel role-matrix-panel" id="roles-form">${sectionTitle("Role mapping", "Required roles are liy, *, devs and Jailed. Every selected role must be unique.")}<div class="role-matrix-list">${ROLE_DEFS.map(([key, label, description, required]) => `<label class="role-mapping-row"><span class="role-swatch"></span><div><strong>${esc(label)}</strong><small>${esc(description)}</small></div><select name="${key}">${roleOptions(roles[key], key)}</select></label>`).join("")}</div>${["headModerator","moderator","trialModerator","ticketSupport","staff","helper"].map((key) => `<input type="hidden" name="${key}" value="${attr(roles[key] || "")}">`).join("")}<div class="form-actions role-actions"><span class="matrix-state ready">Live Discord hierarchy is verified when saving.</span><button class="primary-button">Save role access</button></div></form><aside class="panel helper-policy-card"><span class="quiet-label">Your access model</span><div class="helper-policy-icon">◆</div><h2>Simple roles, clear authority.</h2><p><strong>liy</strong> owns everything, <strong>*</strong> runs operations and <strong>devs</strong> controls technical features.</p><div class="policy-list"><span>✓ * manages moderation, tickets and content</span><span>✓ devs manages bot identity, embeds and rules</span><span>✓ vain is optional administration</span><span class="denied">× Utility roles never grant dashboard access</span></div></aside></section>`;
 }
 
 function renderAutoRole() {
   const settings = selectedGuild().autoRole;
   const protectedIds = new Set(Object.entries(selectedGuild().roles).filter(([key, id]) => key !== "member" && id).map(([, id]) => id));
   const eligible = state.data.roles.filter((role) => !role.managed && role.belowBot && !protectedIds.has(role.id));
-  return `${pageHeader("Member onboarding", "One safe role, automatically.", "New human members receive one basic community role only after the security join check passes.")}<section class="editor-layout narrow-editor"><form class="panel editor-panel" id="autorole-form"><div class="setting-row"><div><strong>Automatic member role</strong><span>Bots, quarantined accounts and elevated roles are always rejected.</span></div>${toggle("autorole-enabled", settings.enabled, "Enable auto role")}</div>${field("Role to assign", `<select name="roleId"><option value="">Select a basic member role</option>${eligible.map((role) => `<option value="${attr(role.id)}" ${selected(settings.roleId, role.id)}>${esc(role.name)}</option>`).join("")}</select>`, "The role must stay below Liy System and cannot have moderation permissions.")}${field("Delay after joining (seconds)", `<input type="number" name="delaySeconds" min="0" max="300" value="${settings.delaySeconds}" />`)}<input type="hidden" name="enabled" value="${settings.enabled}"><div class="inline-success">✓ The member and role are re-fetched immediately before assignment.</div><div class="form-actions"><button class="primary-button">Save Auto Role</button></div></form><aside class="preview-panel autorole-preview"><span class="quiet-label">Assignment guardrails</span><div class="guardrail-list"><span>✓ Human account</span><span>✓ Security check passed</span><span>✓ Role below the bot</span><span>✓ No management permissions</span><span>✓ Not mapped as staff or Quarantine</span></div></aside></section>`;
+  return `${pageHeader("Member onboarding", "One safe role, automatically.", "New human members receive one basic community role only after the security join check passes.")}<section class="editor-layout narrow-editor"><form class="panel editor-panel" id="autorole-form"><div class="setting-row"><div><strong>Automatic member role</strong><span>Bots, quarantined accounts and elevated roles are always rejected.</span></div>${toggle("autorole-enabled", settings.enabled, "Enable auto role")}</div>${field("Role to assign", `<select name="roleId"><option value="">Select a basic member role</option>${eligible.map((role) => `<option value="${attr(role.id)}" ${selected(settings.roleId, role.id)}>${esc(role.name)}</option>`).join("")}</select>`, "The role must stay below liy x system and cannot have moderation permissions.")}${field("Delay after joining (seconds)", `<input type="number" name="delaySeconds" min="0" max="300" value="${settings.delaySeconds}" />`)}<input type="hidden" name="enabled" value="${settings.enabled}"><div class="inline-success">✓ The member and role are re-fetched immediately before assignment.</div><div class="form-actions"><button class="primary-button">Save Auto Role</button></div></form><aside class="preview-panel autorole-preview"><span class="quiet-label">Assignment guardrails</span><div class="guardrail-list"><span>✓ Human account</span><span>✓ Security check passed</span><span>✓ Role below the bot</span><span>✓ No management permissions</span><span>✓ Not mapped as staff or Jailed</span></div></aside></section>`;
 }
 
 function renderAppearance() {
@@ -389,14 +456,14 @@ function renderAppearance() {
 
 function renderWelcome() {
   const w = selectedGuild().welcome;
-  return `${pageHeader("Member experience", "Welcome, then disappear.", "Send a compact greeting when someone joins. The greeting deletes itself after five seconds to keep the channel clean.")}<section class="editor-layout"><form class="panel editor-panel" id="welcome-form"><div class="setting-row"><div><strong>Welcome message</strong><span>Separate from the permanent welcome card managed under Server content.</span></div>${toggle("welcome-enabled", w.enabled, "Enable welcome message")}</div><input type="hidden" name="enabled" value="${w.enabled}">${field("Destination channel", `<select name="channelId">${channelOptions(w.channelId)}</select>`)}${field("Message style", `<select name="style"><option value="text" ${selected(w.style,"text")}>Minimal text</option><option value="embed" ${selected(w.style,"embed")}>Custom embed</option></select>`)}${field("Text message", `<input name="message" maxlength="160" value="${attr(w.message)}" />`, "Variables: {mention}, {user}, {server}, {memberCount}")}<div class="field-grid">${field("Embed title", `<input name="embedTitle" value="${attr(w.embedTitle)}" />`)}${field("Accent color", `<input name="embedColor" value="${attr(w.embedColor)}" pattern="#[0-9A-Fa-f]{6}" />`)}</div>${field("Embed description", `<textarea name="embedDescription" rows="4">${esc(w.embedDescription)}</textarea>`)}<div class="field-grid">${field("Thumbnail URL", `<input name="thumbnailUrl" type="url" value="${attr(w.thumbnailUrl)}" />`)}${field("Image URL", `<input name="imageUrl" type="url" value="${attr(w.imageUrl)}" />`)}</div>${field("Footer", `<input name="footerText" value="${attr(w.footerText)}" />`)}<div class="fixed-setting"><div class="fixed-icon">◷</div><div><strong>Delete after 5 seconds</strong><span>Fixed by design.</span></div><span class="locked-value">5 seconds</span></div><div class="form-actions"><button type="button" class="secondary-button" id="test-welcome">Send test</button><button class="primary-button">Save welcome</button></div></form><aside class="preview-panel welcome-preview"><span class="quiet-label">Discord preview</span><div class="welcome-live-output">${w.style === "embed" ? embedPreview({ title: w.embedTitle, description: w.embedDescription, color: w.embedColor, footerText: w.footerText }, "Liy System") : `<div class="discord-stage"><div class="discord-channel"><span>#</span> ${esc(channelName(w.channelId))}</div><div class="discord-message"><div class="bot-avatar small">L</div><div><strong>Liy System <em>APP</em></strong><p>${esc(w.message.replaceAll("{mention}", "@new-member"))}</p></div></div></div>`}</div><div class="preview-note">◷ This greeting removes itself after five seconds.</div></aside></section>`;
+  return `${pageHeader("Member experience", "Welcome, then disappear.", "Send a compact greeting when someone joins. The greeting deletes itself after five seconds to keep the channel clean.")}<section class="editor-layout"><form class="panel editor-panel" id="welcome-form"><div class="setting-row"><div><strong>Welcome message</strong><span>Separate from the permanent welcome card managed under Server content.</span></div>${toggle("welcome-enabled", w.enabled, "Enable welcome message")}</div><input type="hidden" name="enabled" value="${w.enabled}">${field("Destination channel", `<select name="channelId">${channelOptions(w.channelId)}</select>`)}${field("Message style", `<select name="style"><option value="text" ${selected(w.style,"text")}>Minimal text</option><option value="embed" ${selected(w.style,"embed")}>Custom embed</option></select>`)}${field("Text message", `<input name="message" maxlength="160" value="${attr(w.message)}" />`, "Variables: {mention}, {user}, {server}, {memberCount}")}<div class="field-grid">${field("Embed title", `<input name="embedTitle" value="${attr(w.embedTitle)}" />`)}${field("Accent color", `<input name="embedColor" value="${attr(w.embedColor)}" pattern="#[0-9A-Fa-f]{6}" />`)}</div>${field("Embed description", `<textarea name="embedDescription" rows="4">${esc(w.embedDescription)}</textarea>`)}<div class="field-grid">${field("Thumbnail URL", `<input name="thumbnailUrl" type="url" value="${attr(w.thumbnailUrl)}" />`)}${field("Image URL", `<input name="imageUrl" type="url" value="${attr(w.imageUrl)}" />`)}</div>${field("Footer", `<input name="footerText" value="${attr(w.footerText)}" />`)}<div class="fixed-setting"><div class="fixed-icon">◷</div><div><strong>Delete after 5 seconds</strong><span>Fixed by design.</span></div><span class="locked-value">5 seconds</span></div><div class="form-actions"><button type="button" class="secondary-button" id="test-welcome">Send test</button><button class="primary-button">Save welcome</button></div></form><aside class="preview-panel welcome-preview"><span class="quiet-label">Discord preview</span><div class="welcome-live-output">${w.style === "embed" ? embedPreview({ title: w.embedTitle, description: w.embedDescription, color: w.embedColor, footerText: w.footerText }, "liy x system") : `<div class="discord-stage"><div class="discord-channel"><span>#</span> ${esc(channelName(w.channelId))}</div><div class="discord-message"><div class="bot-avatar small">L</div><div><strong>liy x system <em>APP</em></strong><p>${esc(w.message.replaceAll("{mention}", "@new-member"))}</p></div></div></div>`}</div><div class="preview-note">◷ This greeting removes itself after five seconds.</div></aside></section>`;
 }
 
 function renderContent() {
   const form = state.content;
   const message = form.messages.find((entry) => entry.key === state.selectedContent) || form.messages[0];
   const meta = CONTENT_META[message.key];
-  return `${pageHeader("Channel experience", "Important messages, managed properly.", "Only channels that benefit from a permanent introduction are included. Publishing updates the same Discord messages instead of creating duplicates.")}<section class="panel content-command-bar"><div class="setting-row"><div><strong>Publish during server setup</strong><span>Rules and every enabled content card are created automatically after the foundation is applied.</span></div>${toggle("content-auto", form.autoPublishOnSetup, "Publish during setup")}</div><div class="form-actions"><button class="secondary-button" id="save-content-all">Save all</button><button class="primary-button" id="publish-content-all">Publish all enabled</button></div></section><section class="content-studio-layout"><aside class="panel content-template-panel">${sectionTitle("Managed messages", "Chats, logs, testing, jail and private staff channels are intentionally excluded.")}<div class="content-template-list">${form.messages.map((entry) => `<button type="button" class="${entry.key === message.key ? "is-active" : ""}" data-content-key="${entry.key}"><span><strong>${esc(CONTENT_META[entry.key][0])}</strong><small>${esc(CONTENT_META[entry.key][1])}</small></span><i class="${entry.enabled ? "enabled" : ""}">${entry.messageId ? "Live" : entry.enabled ? "Ready" : "Off"}</i></button>`).join("")}</div></aside><form class="panel editor-panel content-editor" id="content-form">${sectionTitle(meta[0], meta[2])}<div class="setting-row"><div><strong>Managed message</strong><span>Disabling keeps the draft but excludes it from Publish all.</span></div>${toggle("content-enabled", message.enabled, "Enable message")}</div><input type="hidden" name="enabled" value="${message.enabled}">${field("Destination channel", `<select name="channelId">${channelOptions(message.channelId)}</select>`)}<div class="field-grid">${field("Embed title", `<input name="title" value="${attr(message.title)}" />`)}${field("Accent color", `<input name="color" value="${attr(message.color)}" pattern="#[0-9A-Fa-f]{6}" />`)}</div>${field("Description", `<textarea name="description" rows="10">${esc(message.description)}</textarea>`)}<div class="field-grid">${field("Thumbnail URL", `<input name="thumbnailUrl" type="url" value="${attr(message.thumbnailUrl)}" />`)}${field("Large image URL", `<input name="imageUrl" type="url" value="${attr(message.imageUrl)}" />`)}</div>${field("Footer", `<input name="footerText" value="${attr(message.footerText)}" />`)}<label class="check-setting"><input type="checkbox" name="timestamp" ${checked(message.timestamp)}> Include current timestamp</label><div class="form-actions"><button type="button" class="secondary-button" id="publish-content-one" ${message.enabled ? "" : "disabled"}>${message.messageId ? "Save & update message" : "Save & publish message"}</button><button class="primary-button">Save content</button></div></form><aside class="preview-panel content-preview"><span class="quiet-label">Live Discord preview</span><div class="content-live-output"><div class="discord-channel"><span>#</span> ${esc(channelName(message.channelId) || meta[1])}</div>${embedPreview(message)}</div><div class="preview-note">✓ The same Discord message is updated on every publish.</div></aside></section>`;
+  return `${pageHeader("Channel experience", "Important messages, managed properly.", "Only channels that benefit from a permanent introduction are included. Publishing updates the same Discord messages instead of creating duplicates.")}<section class="panel content-command-bar"><div class="content-command-copy"><strong>Managed publishing</strong><span>Save drafts here, then publish selected or enabled messages explicitly. Existing Discord messages are updated in place.</span></div><div class="form-actions"><button class="secondary-button" id="save-content-all">Save all</button><button class="primary-button" id="publish-content-all">Publish all enabled</button></div></section><section class="content-studio-layout"><aside class="panel content-template-panel">${sectionTitle("Managed messages", "Chats, logs, testing, jail and private staff channels are intentionally excluded.")}<div class="content-template-list">${form.messages.map((entry) => `<button type="button" class="${entry.key === message.key ? "is-active" : ""}" data-content-key="${entry.key}"><span><strong>${esc(CONTENT_META[entry.key][0])}</strong><small>${esc(CONTENT_META[entry.key][1])}</small></span><i class="${entry.enabled ? "enabled" : ""}">${entry.messageId ? "Live" : entry.enabled ? "Ready" : "Off"}</i></button>`).join("")}</div></aside><form class="panel editor-panel content-editor" id="content-form">${sectionTitle(meta[0], meta[2])}<div class="setting-row"><div><strong>Managed message</strong><span>Disabling keeps the draft but excludes it from Publish all.</span></div>${toggle("content-enabled", message.enabled, "Enable message")}</div><input type="hidden" name="enabled" value="${message.enabled}">${field("Destination channel", `<select name="channelId">${channelOptions(message.channelId)}</select>`)}<div class="field-grid">${field("Embed title", `<input name="title" value="${attr(message.title)}" />`)}${field("Accent color", `<input name="color" value="${attr(message.color)}" pattern="#[0-9A-Fa-f]{6}" />`)}</div>${field("Description", `<textarea name="description" rows="10">${esc(message.description)}</textarea>`)}<div class="field-grid">${field("Thumbnail URL", `<input name="thumbnailUrl" type="url" value="${attr(message.thumbnailUrl)}" />`)}${field("Large image URL", `<input name="imageUrl" type="url" value="${attr(message.imageUrl)}" />`)}</div>${field("Footer", `<input name="footerText" value="${attr(message.footerText)}" />`)}<label class="check-setting"><input type="checkbox" name="timestamp" ${checked(message.timestamp)}> Include current timestamp</label><div class="form-actions"><button type="button" class="secondary-button" id="publish-content-one" ${message.enabled ? "" : "disabled"}>${message.messageId ? "Save & update message" : "Save & publish message"}</button><button class="primary-button">Save content</button></div></form><aside class="preview-panel content-preview"><span class="quiet-label">Live Discord preview</span><div class="content-live-output"><div class="discord-channel"><span>#</span> ${esc(channelName(message.channelId) || meta[1])}</div>${embedPreview(message)}</div><div class="preview-note">✓ The same Discord message is updated on every publish.</div></aside></section>`;
 }
 
 function renderTickets() {
@@ -409,7 +476,7 @@ function renderTickets() {
 
 function renderRules() {
   const r = selectedGuild().rulesPanel;
-  return `${pageHeader("Community standards", "Short rules. Clear expectations.", "The bot owns one official English rules embed and updates the existing Discord message whenever you publish again.")}<section class="editor-layout rules-layout"><form class="panel editor-panel" id="rules-form"><div class="setting-row"><div><strong>Official rules embed</strong><span>Automatically published during server setup.</span></div>${toggle("rules-enabled", r.enabled, "Enable rules")}</div><input type="hidden" name="enabled" value="${r.enabled}">${field("Rules channel", `<select name="channelId">${channelOptions(r.channelId)}</select>`)}<div class="field-grid">${field("Rules title", `<input name="rulesTitle" value="${attr(r.rulesTitle)}" />`)}${field("Accent color", `<input name="rulesColor" value="${attr(r.rulesColor)}" pattern="#[0-9A-Fa-f]{6}" />`)}</div>${field("Rules text", `<textarea name="rulesDescription" rows="15">${esc(r.rulesDescription)}</textarea>`, "Keep it concise. Discord Terms and Community Guidelines still apply.")}<div class="field-grid">${field("Thumbnail URL", `<input name="rulesThumbnailUrl" type="url" value="${attr(r.rulesThumbnailUrl)}" />`)}${field("Large image URL", `<input name="rulesImageUrl" type="url" value="${attr(r.rulesImageUrl)}" />`)}</div>${field("Footer", `<input name="rulesFooter" value="${attr(r.rulesFooter)}" />`)}<details class="advanced-details"><summary>Legacy compatibility fields</summary><div class="field-grid">${field("Panel title", `<input name="panelTitle" value="${attr(r.panelTitle)}" />`)}${field("Panel color", `<input name="panelColor" value="${attr(r.panelColor)}" />`)}</div>${field("Panel description", `<textarea name="panelDescription" rows="3">${esc(r.panelDescription)}</textarea>`)}<input type="hidden" name="panelImageUrl" value="${attr(r.panelImageUrl)}"><input type="hidden" name="buttonLabel" value="${attr(r.buttonLabel)}"><input type="hidden" name="buttonEmoji" value="${attr(r.buttonEmoji)}"><input type="hidden" name="buttonStyle" value="${attr(r.buttonStyle)}"></details><div class="form-actions"><button type="button" class="secondary-button" id="deploy-rules" ${r.enabled ? "" : "disabled"}>${r.panelMessageId ? "Save & update rules" : "Save & publish rules"}</button><button class="primary-button">Save rules</button></div></form><aside class="preview-panel rules-preview"><span class="quiet-label">Live Discord preview</span><div class="rules-live-output"><div class="discord-channel"><span>#</span> ${esc(channelName(r.channelId))}</div>${embedPreview({ title:r.rulesTitle,description:r.rulesDescription,color:r.rulesColor,footerText:r.rulesFooter,imageUrl:r.rulesImageUrl })}</div><div class="preview-note">✓ Publishing edits the existing rules message.</div></aside></section>`;
+  return `${pageHeader("Community standards", "Short rules. Clear expectations.", "The bot owns one official English rules embed and updates the existing Discord message whenever you publish again.")}<section class="editor-layout rules-layout"><form class="panel editor-panel" id="rules-form"><div class="setting-row"><div><strong>Official rules embed</strong><span>Saved as a draft until you publish it explicitly.</span></div>${toggle("rules-enabled", r.enabled, "Enable rules")}</div><input type="hidden" name="enabled" value="${r.enabled}">${field("Rules channel", `<select name="channelId">${channelOptions(r.channelId)}</select>`)}<div class="field-grid">${field("Rules title", `<input name="rulesTitle" value="${attr(r.rulesTitle)}" />`)}${field("Accent color", `<input name="rulesColor" value="${attr(r.rulesColor)}" pattern="#[0-9A-Fa-f]{6}" />`)}</div>${field("Rules text", `<textarea name="rulesDescription" rows="15">${esc(r.rulesDescription)}</textarea>`, "Keep it concise. Discord Terms and Community Guidelines still apply.")}<div class="field-grid">${field("Thumbnail URL", `<input name="rulesThumbnailUrl" type="url" value="${attr(r.rulesThumbnailUrl)}" />`)}${field("Large image URL", `<input name="rulesImageUrl" type="url" value="${attr(r.rulesImageUrl)}" />`)}</div>${field("Footer", `<input name="rulesFooter" value="${attr(r.rulesFooter)}" />`)}<details class="advanced-details"><summary>Legacy compatibility fields</summary><div class="field-grid">${field("Panel title", `<input name="panelTitle" value="${attr(r.panelTitle)}" />`)}${field("Panel color", `<input name="panelColor" value="${attr(r.panelColor)}" />`)}</div>${field("Panel description", `<textarea name="panelDescription" rows="3">${esc(r.panelDescription)}</textarea>`)}<input type="hidden" name="panelImageUrl" value="${attr(r.panelImageUrl)}"><input type="hidden" name="buttonLabel" value="${attr(r.buttonLabel)}"><input type="hidden" name="buttonEmoji" value="${attr(r.buttonEmoji)}"><input type="hidden" name="buttonStyle" value="${attr(r.buttonStyle)}"></details><div class="form-actions"><button type="button" class="secondary-button" id="deploy-rules" ${r.enabled ? "" : "disabled"}>${r.panelMessageId ? "Save & update rules" : "Save & publish rules"}</button><button class="primary-button">Save rules</button></div></form><aside class="preview-panel rules-preview"><span class="quiet-label">Live Discord preview</span><div class="rules-live-output"><div class="discord-channel"><span>#</span> ${esc(channelName(r.channelId))}</div>${embedPreview({ title:r.rulesTitle,description:r.rulesDescription,color:r.rulesColor,footerText:r.rulesFooter,imageUrl:r.rulesImageUrl })}</div><div class="preview-note">✓ Publishing edits the existing rules message.</div></aside></section>`;
 }
 
 function renderModeration() {
@@ -425,7 +492,7 @@ function renderSecurity() {
 function renderActivity() {
   const p = state.presence;
   const current = p.activities[state.previewActivity % p.activities.length] || p.activities[0];
-  return `${pageHeader("Bot identity", "A polished presence, controlled here.", "Manage Discord status and a rotating list of activities. Changes apply immediately and survive every restart.")}<section class="activity-studio-layout"><form class="panel editor-panel activity-editor" id="presence-form"><div class="field-grid">${field("Discord status", `<select name="status"><option value="online" ${selected(p.status,"online")}>Online</option><option value="idle" ${selected(p.status,"idle")}>Idle</option><option value="dnd" ${selected(p.status,"dnd")}>Do not disturb</option><option value="invisible" ${selected(p.status,"invisible")}>Invisible</option></select>`)}${field("Rotation interval (seconds)", `<input type="number" name="intervalSeconds" min="15" max="86400" value="${p.intervalSeconds}" />`)}</div><div class="setting-row"><div><strong>Rotate activities</strong><span>When disabled, the first activity remains active.</span></div>${toggle("presence-rotation", p.rotationEnabled, "Enable activity rotation")}</div><input type="hidden" name="rotationEnabled" value="${p.rotationEnabled}"><div class="editor-divider"><span>Activities · ${p.activities.length}/12</span></div><div class="activity-list-editor">${p.activities.map((activity,index) => `<div class="activity-edit-row ${activity.type === "Streaming" ? "streaming" : ""}"><span class="activity-number">${String(index+1).padStart(2,"0")}</span><select data-activity-type="${index}"><option ${selected(activity.type,"Playing")}>Playing</option><option ${selected(activity.type,"Watching")}>Watching</option><option ${selected(activity.type,"Listening")}>Listening</option><option ${selected(activity.type,"Competing")}>Competing</option><option ${selected(activity.type,"Streaming")}>Streaming</option></select><input data-activity-text="${index}" maxlength="80" value="${attr(activity.text)}" placeholder="Activity text" />${activity.type === "Streaming" ? `<input data-activity-url="${index}" type="url" value="${attr(activity.streamUrl)}" placeholder="https://twitch.tv/…" />` : ""}<button type="button" class="icon-button" data-remove-activity="${index}" ${p.activities.length === 1 ? "disabled" : ""}>×</button></div>`).join("")}</div><button type="button" class="secondary-button" id="add-activity" ${p.activities.length >= 12 ? "disabled" : ""}>Add activity</button><div class="form-actions"><button class="primary-button">Save & apply activity</button></div></form><aside class="preview-panel presence-preview activity-preview"><span class="quiet-label">Live Discord profile preview</span><div class="activity-live-output"><div class="profile-preview large"><div class="bot-avatar">L<i class="${esc(p.status)}"></i></div><div><strong>Liy System <em>APP</em></strong><p>${esc(current.type)} ${esc(current.text)}</p></div></div><div class="rotation-preview-list">${p.activities.map((activity,index) => `<button type="button" class="${index === state.previewActivity ? "is-active" : ""}" data-preview-activity="${index}"><span>${esc(activity.type)}</span><strong>${esc(activity.text)}</strong></button>`).join("")}</div></div><div class="preview-note">◉ ${p.rotationEnabled && p.activities.length > 1 ? `Changes every ${p.intervalSeconds} seconds.` : "The first activity stays active."}</div></aside></section>`;
+  return `${pageHeader("Bot identity", "A polished presence, controlled here.", "Manage Discord status and a rotating list of activities. Changes apply immediately and survive every restart.")}<section class="activity-studio-layout"><form class="panel editor-panel activity-editor" id="presence-form"><div class="field-grid">${field("Discord status", `<select name="status"><option value="online" ${selected(p.status,"online")}>Online</option><option value="idle" ${selected(p.status,"idle")}>Idle</option><option value="dnd" ${selected(p.status,"dnd")}>Do not disturb</option><option value="invisible" ${selected(p.status,"invisible")}>Invisible</option></select>`)}${field("Rotation interval (seconds)", `<input type="number" name="intervalSeconds" min="15" max="86400" value="${p.intervalSeconds}" />`)}</div><div class="setting-row"><div><strong>Rotate activities</strong><span>When disabled, the first activity remains active.</span></div>${toggle("presence-rotation", p.rotationEnabled, "Enable activity rotation")}</div><input type="hidden" name="rotationEnabled" value="${p.rotationEnabled}"><div class="editor-divider"><span>Activities · ${p.activities.length}/12</span></div><div class="activity-list-editor">${p.activities.map((activity,index) => `<div class="activity-edit-row ${activity.type === "Streaming" ? "streaming" : ""}"><span class="activity-number">${String(index+1).padStart(2,"0")}</span><select data-activity-type="${index}"><option ${selected(activity.type,"Playing")}>Playing</option><option ${selected(activity.type,"Watching")}>Watching</option><option ${selected(activity.type,"Listening")}>Listening</option><option ${selected(activity.type,"Competing")}>Competing</option><option ${selected(activity.type,"Streaming")}>Streaming</option></select><input data-activity-text="${index}" maxlength="80" value="${attr(activity.text)}" placeholder="Activity text" />${activity.type === "Streaming" ? `<input data-activity-url="${index}" type="url" value="${attr(activity.streamUrl)}" placeholder="https://twitch.tv/…" />` : ""}<button type="button" class="icon-button" data-remove-activity="${index}" ${p.activities.length === 1 ? "disabled" : ""}>×</button></div>`).join("")}</div><button type="button" class="secondary-button" id="add-activity" ${p.activities.length >= 12 ? "disabled" : ""}>Add activity</button><div class="form-actions"><button class="primary-button">Save & apply activity</button></div></form><aside class="preview-panel presence-preview activity-preview"><span class="quiet-label">Live Discord profile preview</span><div class="activity-live-output"><div class="profile-preview large"><div class="bot-avatar">L<i class="${esc(p.status)}"></i></div><div><strong>liy x system <em>APP</em></strong><p>${esc(current.type)} ${esc(current.text)}</p></div></div><div class="rotation-preview-list">${p.activities.map((activity,index) => `<button type="button" class="${index === state.previewActivity ? "is-active" : ""}" data-preview-activity="${index}"><span>${esc(activity.type)}</span><strong>${esc(activity.text)}</strong></button>`).join("")}</div></div><div class="preview-note">◉ ${p.rotationEnabled && p.activities.length > 1 ? `Changes every ${p.intervalSeconds} seconds.` : "The first activity stays active."}</div></aside></section>`;
 }
 
 function renderAudit() {
@@ -433,10 +500,45 @@ function renderAudit() {
 }
 
 function bindGlobal() {
-  document.querySelectorAll("[data-page]").forEach((button) => button.addEventListener("click", () => { state.page = button.dataset.page; state.mobileNav = false; render(); }));
+  document.querySelectorAll("[data-page]").forEach((button) => button.addEventListener("click", () => navigate(button.dataset.page)));
   document.querySelectorAll("[data-action='open-nav']").forEach((button) => button.addEventListener("click", () => { state.mobileNav = true; render(); }));
   document.querySelectorAll("[data-action='close-nav']").forEach((button) => button.addEventListener("click", () => { state.mobileNav = false; render(); }));
-  document.querySelector("[data-action='refresh']")?.addEventListener("click", () => load(true));
+  document.querySelectorAll("[data-action='open-palette']").forEach((button) => button.addEventListener("click", () => { state.commandPalette = true; state.paletteIndex = 0; render(); requestAnimationFrame(() => document.getElementById("palette-search")?.focus()); }));
+  document.querySelectorAll("[data-action='close-palette']").forEach((backdrop) => backdrop.addEventListener("click", (event) => { if (event.target !== backdrop) return; state.commandPalette = false; render(); }));
+  document.querySelector("[data-palette-panel]")?.addEventListener("click", (event) => event.stopPropagation());
+  const paletteSearch = document.getElementById("palette-search");
+  const visiblePaletteItems = () => [...document.querySelectorAll("[data-palette-item]")].filter((item) => !item.hidden);
+  const updatePaletteSelection = () => {
+    const items = visiblePaletteItems();
+    if (!items.length) return;
+    state.paletteIndex = Math.min(Math.max(state.paletteIndex, 0), items.length - 1);
+    items.forEach((item, index) => item.classList.toggle("is-selected", index === state.paletteIndex));
+    items[state.paletteIndex]?.scrollIntoView({ block: "nearest" });
+  };
+  paletteSearch?.addEventListener("input", () => {
+    const query = paletteSearch.value.trim().toLowerCase();
+    const items = [...document.querySelectorAll("[data-palette-item]")];
+    let shown = 0;
+    items.forEach((item) => { const match = !query || item.dataset.search.includes(query); item.hidden = !match; if (match) shown += 1; });
+    state.paletteIndex = 0;
+    updatePaletteSelection();
+    const empty = document.getElementById("palette-empty");
+    if (empty) empty.hidden = shown > 0;
+  });
+  paletteSearch?.addEventListener("keydown", (event) => {
+    const items = visiblePaletteItems();
+    if (!items.length) return;
+    if (event.key === "ArrowDown") { event.preventDefault(); state.paletteIndex = (state.paletteIndex + 1) % items.length; updatePaletteSelection(); }
+    if (event.key === "ArrowUp") { event.preventDefault(); state.paletteIndex = (state.paletteIndex - 1 + items.length) % items.length; updatePaletteSelection(); }
+    if (event.key === "Enter") { event.preventDefault(); items[state.paletteIndex]?.click(); }
+  });
+  updatePaletteSelection();
+  document.querySelector("[data-action='refresh']")?.addEventListener("click", (event) => { event.currentTarget.classList.add("is-spinning"); load(); });
+  document.getElementById("guild-switcher")?.addEventListener("change", async (event) => {
+    if (state.commandDirty && !confirm("Discard unsaved command changes and switch servers?")) { event.target.value = selectedGuild().id; return; }
+    state.selectedCommandId = ""; state.commandDraft = null; state.embed = null; state.archived = null; state.requestedGuildId = event.target.value;
+    await load(true, state.requestedGuildId);
+  });
   document.querySelector("[data-action='logout']")?.addEventListener("click", async () => { try { await api("/auth/logout", { method: "POST" }); location.reload(); } catch (error) { toast("error", error.message); } });
 }
 
@@ -464,7 +566,7 @@ function syncContentFromForm() {
   const message = state.content.messages.find((entry) => entry.key === state.selectedContent);
   Object.assign(message, raw, { enabled: raw.enabled === true || raw.enabled === "true", timestamp: Boolean(raw.timestamp) });
 }
-function contentPayload() { return { autoPublishOnSetup: state.content.autoPublishOnSetup, messages: state.content.messages.map(({messageId, messageChannelId, ...message}) => message) }; }
+function contentPayload() { return { messages: state.content.messages.map(({messageId, messageChannelId, ...message}) => message) }; }
 function refreshEmbedPreview() {
   const node = document.querySelector(".embed-live-output");
   if (node) node.innerHTML = embedPreview(state.embed, selectedGuild().appearance.dashboardName);
@@ -480,7 +582,7 @@ function syncWelcomeFromForm() {
 }
 function refreshWelcomePreview() {
   const w = selectedGuild().welcome, node = document.querySelector(".welcome-live-output"); if (!node) return;
-  node.innerHTML = w.style === "embed" ? embedPreview({ title:w.embedTitle, description:w.embedDescription, color:w.embedColor, footerText:w.footerText, imageUrl:w.imageUrl }, "Liy System") : `<div class="discord-stage"><div class="discord-channel"><span>#</span> ${esc(channelName(w.channelId))}</div><div class="discord-message"><div class="bot-avatar small">L</div><div><strong>Liy System <em>APP</em></strong><p>${esc(w.message.replaceAll("{mention}", "@new-member"))}</p></div></div></div>`;
+  node.innerHTML = w.style === "embed" ? embedPreview({ title:w.embedTitle, description:w.embedDescription, color:w.embedColor, footerText:w.footerText, imageUrl:w.imageUrl }, "liy x system") : `<div class="discord-stage"><div class="discord-channel"><span>#</span> ${esc(channelName(w.channelId))}</div><div class="discord-message"><div class="bot-avatar small">L</div><div><strong>liy x system <em>APP</em></strong><p>${esc(w.message.replaceAll("{mention}", "@new-member"))}</p></div></div></div>`;
 }
 function syncRulesFromForm() {
   const form = document.getElementById("rules-form"); if (!form) return;
@@ -492,7 +594,7 @@ function refreshRulesPreview() {
 }
 function refreshActivityPreview() {
   const p=state.presence, current=p.activities[state.previewActivity % p.activities.length] || p.activities[0], node=document.querySelector(".activity-live-output"); if(!node||!current)return;
-  node.innerHTML=`<div class="profile-preview large"><div class="bot-avatar">L<i class="${esc(p.status)}"></i></div><div><strong>Liy System <em>APP</em></strong><p>${esc(current.type)} ${esc(current.text)}</p></div></div><div class="rotation-preview-list">${p.activities.map((activity,index)=>`<button type="button" class="${index===state.previewActivity?"is-active":""}" data-preview-activity="${index}"><span>${esc(activity.type)}</span><strong>${esc(activity.text)}</strong></button>`).join("")}</div>`;
+  node.innerHTML=`<div class="profile-preview large"><div class="bot-avatar">L<i class="${esc(p.status)}"></i></div><div><strong>liy x system <em>APP</em></strong><p>${esc(current.type)} ${esc(current.text)}</p></div></div><div class="rotation-preview-list">${p.activities.map((activity,index)=>`<button type="button" class="${index===state.previewActivity?"is-active":""}" data-preview-activity="${index}"><span>${esc(activity.type)}</span><strong>${esc(activity.text)}</strong></button>`).join("")}</div>`;
   document.querySelectorAll("[data-preview-activity]").forEach((button)=>button.addEventListener("click",()=>{state.previewActivity=Number(button.dataset.previewActivity);refreshActivityPreview();}));
   const note=document.querySelector(".activity-preview .preview-note"); if(note) note.textContent=`◉ ${p.rotationEnabled && p.activities.length > 1 ? `Changes every ${p.intervalSeconds} seconds.` : "The first activity stays active."}`;
 }
@@ -509,7 +611,7 @@ async function publishEmbedAsNew() {
 
 function bindPage() {
   if (state.page === "commands") bindCommands();
-  if (state.page === "setup") bindSetup();
+  if (state.page === "maintenance") bindMaintenance();
   if (state.page === "roles") bindRoles();
   if (state.page === "autorole") bindAutoRole();
   if (state.page === "appearance") bindAppearance();
@@ -652,11 +754,10 @@ function bindCommands() {
   document.getElementById("delete-command")?.addEventListener("click",async()=>{if(!confirm(`Delete /${draft.name}? This also removes it from Discord.`))return;try{await api(`/api/guilds/${selectedGuild().id}/commands/${draft.id}`,{method:"DELETE"});state.commands=state.commands.filter((entry)=>entry.id!==draft.id);state.selectedCommandId=state.commands[0]?.id||"";state.commandDraft=state.commands[0]?clone(state.commands[0]):blankCommand();state.commandDirty=false;toast("success","Command deleted.");render();}catch(error){toast("error",error.message);}});
 }
 
-function bindSetup() {
-  document.getElementById("apply-foundation")?.addEventListener("click", async () => { try { await api(`/api/guilds/${selectedGuild().id}/foundation`, { method:"POST" }); toast("success", "Server foundation and enabled content were applied."); await load(); } catch(error) { toast("error", error.message); } });
-  document.getElementById("scan-archived")?.addEventListener("click", async () => { try { state.archived = await api(`/api/guilds/${selectedGuild().id}/structure/archived`); state.cleanupConfirmation = ""; render(); } catch(error) { toast("error", error.message); } });
+function bindMaintenance() {
+  document.getElementById("scan-archived")?.addEventListener("click", async () => { try { state.archived = await api(`/api/guilds/${selectedGuild().id}/maintenance/archived`); state.cleanupConfirmation = ""; render(); } catch(error) { toast("error", error.message); } });
   document.getElementById("cleanup-confirm")?.addEventListener("input", (event) => { state.cleanupConfirmation = event.target.value; document.getElementById("run-cleanup").disabled = state.cleanupConfirmation !== "DELETE ARCHIVED"; });
-  document.getElementById("run-cleanup")?.addEventListener("click", async () => { try { await api(`/api/guilds/${selectedGuild().id}/structure/archived`, { method:"POST", body:JSON.stringify({confirmation:"DELETE ARCHIVED",fingerprint:state.archived.fingerprint}) }); toast("success", "The reviewed archived set was removed."); state.archived = null; await load(); } catch(error) { toast("error", error.message); } });
+  document.getElementById("run-cleanup")?.addEventListener("click", async () => { try { await api(`/api/guilds/${selectedGuild().id}/maintenance/archived`, { method:"POST", body:JSON.stringify({confirmation:"DELETE ARCHIVED",fingerprint:state.archived.fingerprint}) }); toast("success", "The reviewed archived set was removed."); state.archived = null; await load(); } catch(error) { toast("error", error.message); } });
 }
 function bindRoles() {
   document.getElementById("roles-form")?.addEventListener("submit", async (event) => { event.preventDefault(); try { await patch(`/api/guilds/${selectedGuild().id}/roles`, formObject(event.currentTarget), "Role access saved and verified against Discord."); } catch(error) { toast("error", error.message); } });
@@ -711,7 +812,6 @@ function bindWelcome() {
   document.getElementById("test-welcome")?.addEventListener("click", async () => { try { syncWelcomeFromForm(); await api(`/api/guilds/${selectedGuild().id}/welcome`,{method:"PATCH",body:JSON.stringify({...formObject(form),enabled:w.enabled})}); await api(`/api/guilds/${selectedGuild().id}/welcome/test`, {method:"POST"}); toast("success", "Test greeting sent for five seconds."); } catch(error) { toast("error", error.message); } });
 }
 function bindContent() {
-  bindToggle("content-auto", (value) => { state.content.autoPublishOnSetup=value; });
   bindToggle("content-enabled", (value) => { state.content.messages.find((entry)=>entry.key===state.selectedContent).enabled=value; });
   document.getElementById("content-form")?.addEventListener("input",()=>{syncContentFromForm();refreshContentPreview();});
   document.querySelectorAll("[data-content-key]").forEach((button) => button.addEventListener("click", () => { syncContentFromForm(); state.selectedContent=button.dataset.contentKey; render(); }));
@@ -763,6 +863,35 @@ function bindActivity() {
   form?.addEventListener("submit",async(event)=>{event.preventDefault();const raw=formObject(event.currentTarget);state.presence.status=raw.status;state.presence.intervalSeconds=Number(raw.intervalSeconds);try{await patch("/api/presence",state.presence,"Bot activity rotation saved and applied.");}catch(error){toast("error",error.message);}});
 }
 
-window.addEventListener("beforeunload",(event)=>{if(!state.commandDirty)return;event.preventDefault();event.returnValue="";});
+window.addEventListener("beforeunload", (event) => { if (!state.commandDirty) return; event.preventDefault(); event.returnValue = ""; });
+window.addEventListener("hashchange", () => {
+  const page = routePage();
+  if (page === state.page) return;
+  if (state.page === "commands" && state.commandDirty && !confirm("Discard unsaved command changes?")) {
+    history.replaceState(null, "", `#/${state.page}`);
+    return;
+  }
+  state.page = page;
+  state.commandPalette = false;
+  render();
+});
+window.addEventListener("keydown", (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    if (!state.data) return;
+    state.commandPalette = !state.commandPalette;
+    state.paletteIndex = 0;
+    render();
+    if (state.commandPalette) requestAnimationFrame(() => document.getElementById("palette-search")?.focus());
+    return;
+  }
+  if (event.key === "Escape" && state.commandPalette) {
+    state.commandPalette = false;
+    render();
+  }
+});
 
+state.requestedGuildId = readPreference("liy.selectedGuild");
+state.page = routePage();
+if (!location.hash) history.replaceState(null, "", `#/${state.page}`);
 load(true);

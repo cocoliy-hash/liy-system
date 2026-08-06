@@ -11,7 +11,6 @@ import {
   Events,
   GatewayIntentBits,
   GuildMember,
-  ForumChannel,
   ModalBuilder,
   Partials,
   NewsChannel,
@@ -19,10 +18,8 @@ import {
   StringSelectMenuBuilder,
   TextChannel,
   TextInputBuilder,
-  VoiceChannel,
   TextInputStyle,
   type ButtonInteraction,
-  type CategoryChannel,
   type ChatInputCommandInteraction,
   type Guild,
   type Message,
@@ -37,7 +34,6 @@ import type {
   Capability,
   ChannelOption,
   CustomEmbedMessage,
-  FoundationStatus,
   GuildAccess,
   GuildRoleAssignments,
   GuildSettings,
@@ -50,14 +46,13 @@ import type {
 } from "../shared/types.js";
 import {
   ARCHIVED_CONFIRMATION,
-  FOUNDATION_BLUEPRINT,
-  foundationNames,
+  CHANNEL_TOPOLOGY,
+  topologyNames,
   normalizeDiscordName,
   planArchivedTargets,
-  summarizeFoundation,
   type StructureChannelSnapshot,
-} from "../shared/foundation.js";
-import { ROLE_DEFINITIONS, requiredRoleKeys } from "../shared/roles.js";
+} from "../shared/topology.js";
+import { ROLE_DEFINITIONS } from "../shared/roles.js";
 import { safeTemplate } from "../shared/validation.js";
 import { runtime } from "./config.js";
 import { CustomCommandManager } from "./commands.js";
@@ -67,7 +62,6 @@ import type { Store } from "./store.js";
 
 const BRAND_ACCENT = 0x8b5cf6;
 const cooldowns = new Map<string, number>();
-type FoundationChannel = TextChannel | NewsChannel | ForumChannel | VoiceChannel | CategoryChannel;
 type TicketRoute = "support" | "report-profile";
 
 const TICKET_ROUTE_PREFIX: Record<TicketRoute, string> = {
@@ -107,7 +101,6 @@ export class LiyBot {
   private security: SecurityEngine;
   private customCommands: CustomCommandManager;
   private closingTickets = new Set<string>();
-  private foundationRuns = new Set<string>();
   private archivedCleanupRuns = new Set<string>();
   private startedAt = Date.now();
   private presenceTimer?: NodeJS.Timeout;
@@ -368,128 +361,6 @@ export class LiyBot {
     await this.store.audit({ actorId, actorName, guildId, action: "embeds.delete", result: "success", detail: `channel=${channel.id}; message=${messageId}` });
   }
 
-  async foundationStatus(guildId: string): Promise<FoundationStatus> {
-    if (runtime.demoMode) {
-      const found = Object.fromEntries(FOUNDATION_BLUEPRINT.map((item, index) => [item.key, `100000000000001${String(index).padStart(3, "0")}`]));
-      return summarizeFoundation(found, { manageChannels: true, manageRoles: true, viewAuditLog: true, roleHierarchy: true, roleMatrix: true }, true);
-    }
-    const settings = this.store.getGuild(guildId);
-    const guild = this.client.guilds.cache.get(guildId);
-    if (!settings || !guild) {
-      return summarizeFoundation({}, { manageChannels: false, manageRoles: false, viewAuditLog: false, roleHierarchy: false, roleMatrix: false }, false);
-    }
-    const resources = await this.findFoundationChannels(guild);
-    const member = guild.members.me ?? (await guild.members.fetchMe().catch(() => undefined));
-    await guild.roles.fetch();
-    const ownerRole = settings.roles.owner ? guild.roles.cache.get(settings.roles.owner) : undefined;
-    const configuredRoleIds = requiredRoleKeys().map((key) => settings.roles[key]);
-    const configuredRoles = configuredRoleIds.map((id) => guild.roles.cache.get(id));
-    const roleMatrix =
-      configuredRoleIds.every(Boolean) &&
-      new Set(configuredRoleIds).size === configuredRoleIds.length &&
-      configuredRoles.every((role) => Boolean(role && !role.managed));
-    const managedRoles = ROLE_DEFINITIONS.filter((definition) => definition.key !== "owner" && definition.key !== "member")
-      .map((definition) => settings.roles[definition.key])
-      .filter(Boolean)
-      .map((id) => guild.roles.cache.get(id))
-      .filter((role): role is NonNullable<typeof role> => Boolean(role));
-    const orderedKeys: Array<keyof GuildRoleAssignments> = ["manager", "developer", "admin", "serviceBot", "media", "premium", "hosted", "vanity", "tag", "quarantine"];
-    const orderedRoles = orderedKeys
-      .map((key) => guild.roles.cache.get(settings.roles[key]))
-      .filter((role): role is NonNullable<typeof role> => Boolean(role));
-    const orderedHierarchy = orderedRoles.every((role, index) => index === 0 || orderedRoles[index - 1]!.position > role.position);
-    const permissions = {
-      manageChannels: Boolean(member?.permissions.has(PermissionFlagsBits.ManageChannels)),
-      manageRoles: Boolean(member?.permissions.has(PermissionFlagsBits.ManageRoles)),
-      viewAuditLog: Boolean(member?.permissions.has(PermissionFlagsBits.ViewAuditLog)),
-      roleHierarchy: Boolean(member && ownerRole && ownerRole.position > member.roles.highest.position && managedRoles.every((role) => role.position < member.roles.highest.position) && orderedHierarchy),
-      roleMatrix,
-    };
-    const found = Object.fromEntries(Object.entries(resources).map(([key, channel]) => [key, channel.id]));
-    const configured =
-      settings.welcome.enabled &&
-      settings.welcome.channelId === resources.welcome?.id &&
-      settings.rulesPanel.channelId === resources.rules?.id &&
-      settings.logging.channelId === resources.logs?.id &&
-      settings.logging.joinChannelId === resources.logs?.id &&
-      settings.logging.leaveChannelId === resources.logs?.id &&
-      settings.logging.moderationChannelId === resources.modlogs?.id &&
-      settings.logging.antiNukeChannelId === resources.antiNukeLogs?.id &&
-      settings.logging.antiRaidChannelId === resources.antiRaidLogs?.id &&
-      settings.logging.jailChannelId === resources.jailLogs?.id &&
-      settings.security.enabled &&
-      settings.security.alertChannelId === resources.antiNukeLogs?.id;
-    return summarizeFoundation(found, permissions, configured);
-  }
-
-  async applyFoundation(guildId: string, actorId: string, actorName: string): Promise<FoundationStatus> {
-    if (runtime.demoMode) return this.foundationStatus(guildId);
-    if (this.foundationRuns.has(guildId)) throw new Error("The server foundation is already being applied.");
-    this.foundationRuns.add(guildId);
-    try {
-      const settings = this.store.getGuild(guildId);
-      const guild = this.client.guilds.cache.get(guildId);
-      if (!settings || !guild) throw new Error("The configured server is unavailable.");
-      const member = guild.members.me ?? (await guild.members.fetchMe());
-      const requiredPermissions = [PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ViewAuditLog];
-      if (!member.permissions.has(requiredPermissions)) throw new Error("Liy System needs Manage Channels, Manage Roles and View Audit Log before server setup can run.");
-      const missingRole = requiredRoleKeys().find((key) => !settings.roles[key]);
-      if (missingRole) throw new Error("Complete the secure role matrix before running server setup.");
-      await this.validateRoleAssignments(guildId, settings.roles);
-
-      const resources = await this.findFoundationChannels(guild);
-      for (const item of FOUNDATION_BLUEPRINT) {
-        let channel = resources[item.key];
-        const parent = item.parentKey ? resources[item.parentKey] : undefined;
-        if (!channel) {
-          const createOptions: Record<string, unknown> = {
-            name: item.name,
-            type: this.foundationChannelType(item.kind),
-            reason: `Liy System foundation requested by ${actorId}`,
-          };
-          if (item.kind !== "category" && parent) createOptions.parent = parent.id;
-          if (item.topic && item.kind !== "category" && item.kind !== "voice") createOptions.topic = item.topic;
-          channel = (await guild.channels.create(createOptions as never)) as FoundationChannel;
-          resources[item.key] = channel;
-        } else if (item.kind !== "category" && parent && channel.parentId !== parent.id) {
-          await channel.setParent(parent.id, { lockPermissions: false, reason: `Liy System foundation requested by ${actorId}` });
-        }
-        await this.applyFoundationPermissions(guild, settings, channel, item.access);
-      }
-
-      const ids = {
-        welcome: resources.welcome?.id,
-        rules: resources.rules?.id,
-        commands: resources.commands?.id,
-        news: resources.news?.id,
-        changelog: resources.changelog?.id,
-        status: resources.hostedStatus?.id,
-        restarts: resources.hostedRestarts?.id,
-        logs: resources.logs?.id,
-        modlogs: resources.modlogs?.id,
-        antiNukeLogs: resources.antiNukeLogs?.id,
-        antiRaidLogs: resources.antiRaidLogs?.id,
-        jailLogs: resources.jailLogs?.id,
-      };
-      if (Object.values(ids).some((id) => !id)) throw new Error("The server structure could not be completed.");
-      await this.store.configureFoundation(guildId, ids as Record<keyof typeof ids, string>);
-      const updated = this.store.getGuild(guildId);
-      if (updated?.rulesPanel.enabled) await this.deployRulesPanel(guildId, actorId);
-      if (updated?.serverContent.autoPublishOnSetup) await this.deployEnabledServerContent(guildId, actorId, actorName);
-      await this.store.audit({
-        actorId,
-        actorName,
-        guildId,
-        action: "server.foundation.apply",
-        result: "success",
-        detail: "The configured channel layout was adopted or reconciled without deleting existing resources.",
-      });
-      return this.foundationStatus(guildId);
-    } finally {
-      this.foundationRuns.delete(guildId);
-    }
-  }
-
   async archivedCleanupPreview(guildId: string): Promise<ArchivedCleanupPreview> {
     const snapshots: StructureChannelSnapshot[] = runtime.demoMode
       ? [
@@ -535,7 +406,7 @@ export class LiyBot {
     this.archivedCleanupRuns.add(guildId);
     try {
       const preview = await this.archivedCleanupPreview(guildId);
-      if (preview.fingerprint !== fingerprint) throw new Error("The server structure changed. Refresh the archived preview before deleting anything.");
+      if (preview.fingerprint !== fingerprint) throw new Error("The reviewed resource set changed. Refresh the preview before deleting anything.");
       if (preview.targetCount === 0) return { deleted: [], failed: [], protectedActiveTicketIds: preview.protectedActiveTicketIds, protectedTicketArchiveIds: preview.protectedTicketArchiveIds };
       if (runtime.demoMode) return { deleted: preview.targets, failed: [], protectedActiveTicketIds: preview.protectedActiveTicketIds, protectedTicketArchiveIds: preview.protectedTicketArchiveIds };
 
@@ -567,7 +438,7 @@ export class LiyBot {
         actorId,
         actorName,
         guildId,
-        action: "server.archived.cleanup",
+        action: "maintenance.archived.cleanup",
         result: failed.length ? "failed" : "success",
         detail: `${deleted.length} archived resources deleted; ${failed.length} failed; ${preview.protectedActiveTicketIds.length} active tickets and ${preview.protectedTicketArchiveIds.length} ticket-archive resources protected.`,
       });
@@ -917,7 +788,7 @@ export class LiyBot {
     if (!/(?:https?:\/\/|www\.|discord\.(?:gg|com\/invite)\/)/iu.test(message.content)) return;
 
     const settings = this.store.getGuild(message.guild.id);
-    if (!settings || !this.isPublicFoundationMessageChannel(message)) return;
+    if (!settings || !this.isPublicTopologyMessageChannel(message)) return;
 
     const channel = message.channel;
     if (!(channel instanceof TextChannel || channel instanceof NewsChannel)) return;
@@ -955,22 +826,20 @@ export class LiyBot {
     });
   }
 
-  private isPublicFoundationMessageChannel(message: Message): boolean {
+  private isPublicTopologyMessageChannel(message: Message): boolean {
     const channel = message.channel;
     if (!(channel instanceof TextChannel || channel instanceof NewsChannel)) return false;
-
     const channelName = normalizeDiscordName(channel.name);
     const parentName = channel.parent ? normalizeDiscordName(channel.parent.name) : "";
-
-    return FOUNDATION_BLUEPRINT.some((item) => {
+    return CHANNEL_TOPOLOGY.some((item) => {
       if (item.access !== "public" || item.kind === "category" || item.kind === "voice") return false;
-      if (!foundationNames(item).includes(channelName)) return false;
+      if (!topologyNames(item).includes(channelName)) return false;
       if (!item.parentKey) return !channel.parent;
-
-      const parent = FOUNDATION_BLUEPRINT.find((candidate) => candidate.key === item.parentKey);
-      return Boolean(parent && foundationNames(parent).includes(parentName));
+      const parent = CHANNEL_TOPOLOGY.find((candidate) => candidate.key === item.parentKey);
+      return Boolean(parent && topologyNames(parent).includes(parentName));
     });
   }
+
   private async handleMessageDelete(message: Message | import("discord.js").PartialMessage): Promise<void> {
     if (!message.guild || message.author?.bot) return;
     const settings = this.store.getGuild(message.guild.id);
@@ -1377,7 +1246,7 @@ export class LiyBot {
     this.closingTickets.add(ticket.id);
     try {
       const archiveCategory = await channel.guild.channels.fetch(settings.tickets.archiveCategoryId).catch(() => undefined);
-      if (!archiveCategory || archiveCategory.type !== ChannelType.GuildCategory) throw new Error("The protected ticket archive category is unavailable. Reconcile Server setup before closing tickets.");
+      if (!archiveCategory || archiveCategory.type !== ChannelType.GuildCategory) throw new Error("The configured ticket archive category is unavailable. Select a valid category in Ticket settings before closing tickets.");
       const transcript = await this.collectTranscript(channel);
       const digest = createHash("sha256").update(transcript.buffer).digest("hex");
       await this.store.addTranscript({ ticketId: ticket.id, guildId: ticket.guildId, createdAt: new Date().toISOString(), messageCount: transcript.messageCount, byteCount: transcript.buffer.length, sha256: digest });
@@ -1512,177 +1381,6 @@ export class LiyBot {
     if (authorityFor(targetAccess) >= authorityFor(actorAccess)) throw new Error("Your configured dashboard role must have higher authority than the target member.");
     if (actor.id !== actor.guild.ownerId && actor.roles.highest.comparePositionTo(target.roles.highest) <= 0) throw new Error("Your highest role must be above the target member.");
     if (!target.moderatable) throw new Error("The bot role must be above the target member.");
-  }
-
-  private foundationChannelType(kind: FoundationStatus["resources"][number]["kind"]):
-    | ChannelType.GuildCategory
-    | ChannelType.GuildText
-    | ChannelType.GuildAnnouncement
-    | ChannelType.GuildForum
-    | ChannelType.GuildVoice {
-    if (kind === "category") return ChannelType.GuildCategory;
-    if (kind === "announcement") return ChannelType.GuildAnnouncement;
-    if (kind === "forum") return ChannelType.GuildForum;
-    if (kind === "voice") return ChannelType.GuildVoice;
-    return ChannelType.GuildText;
-  }
-
-  private async findFoundationChannels(guild: Guild): Promise<Record<string, FoundationChannel>> {
-    const fetched = await guild.channels.fetch();
-    const channels = [...fetched.values()].filter(
-      (channel): channel is FoundationChannel => Boolean(channel && [
-        ChannelType.GuildCategory,
-        ChannelType.GuildText,
-        ChannelType.GuildAnnouncement,
-        ChannelType.GuildForum,
-        ChannelType.GuildVoice,
-      ].includes(channel.type)),
-    );
-    const resources: Record<string, FoundationChannel> = {};
-    for (const item of FOUNDATION_BLUEPRINT) {
-      const expectedType = this.foundationChannelType(item.kind);
-      const acceptedNames = new Set(foundationNames(item));
-      const matches = channels.filter((channel) => channel.type === expectedType && acceptedNames.has(normalizeDiscordName(channel.name)));
-      const parentId = item.parentKey ? resources[item.parentKey]?.id : undefined;
-      const match = item.parentKey
-        ? matches.find((channel) => channel.parentId === parentId)
-        : matches.find((channel) => !channel.parentId);
-      if (match) resources[item.key] = match;
-    }
-    return resources;
-  }
-
-  private async applyFoundationPermissions(
-    guild: Guild,
-    settings: GuildSettings,
-    channel: FoundationChannel,
-    access: FoundationStatus["resources"][number]["access"],
-  ): Promise<void> {
-    const isVoice = channel.type === ChannelType.GuildVoice;
-    const read = isVoice
-      ? [PermissionFlagsBits.ViewChannel]
-      : [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory];
-    const write = isVoice
-      ? [...read, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak, PermissionFlagsBits.Stream, PermissionFlagsBits.UseVAD]
-      : [
-          ...read,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.AddReactions,
-          PermissionFlagsBits.CreatePublicThreads,
-          PermissionFlagsBits.SendMessagesInThreads,
-          PermissionFlagsBits.UseApplicationCommands,
-        ];
-    const rich = isVoice ? [] : [PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.AttachFiles];
-    const full = [...write, ...rich];
-    const moderate = isVoice
-      ? [PermissionFlagsBits.MuteMembers, PermissionFlagsBits.DeafenMembers, PermissionFlagsBits.MoveMembers]
-      : [PermissionFlagsBits.ManageMessages, PermissionFlagsBits.ManageThreads];
-    const operate = [...full, ...moderate];
-    const noWrite = isVoice
-      ? [PermissionFlagsBits.Connect, PermissionFlagsBits.Speak]
-      : [
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.EmbedLinks,
-          PermissionFlagsBits.AttachFiles,
-          PermissionFlagsBits.AddReactions,
-          PermissionFlagsBits.CreatePublicThreads,
-          PermissionFlagsBits.CreatePrivateThreads,
-          PermissionFlagsBits.SendMessagesInThreads,
-          PermissionFlagsBits.UseApplicationCommands,
-        ];
-    const overwrites: OverwriteResolvable[] = [];
-
-    if (access === "public") {
-      overwrites.push({ id: guild.roles.everyone.id, allow: write, deny: rich });
-    } else if (access === "read-only") {
-      overwrites.push({ id: guild.roles.everyone.id, allow: read, deny: noWrite });
-    } else {
-      overwrites.push({ id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] });
-    }
-
-    type Grant = "operate" | "full" | "read" | "links" | "files";
-    const grants = new Map<string, Grant>();
-    const rank: Record<Grant, number> = { read: 0, links: 1, files: 1, full: 2, operate: 3 };
-    const grant = (id: string | undefined, mode: Grant) => {
-      if (!id || !guild.roles.cache.has(id) || id === settings.roles.owner) return;
-      const current = grants.get(id);
-      if (!current || rank[mode] > rank[current]) grants.set(id, mode);
-    };
-
-    if (access === "public") {
-      grant(settings.roles.manager, "operate");
-      grant(settings.roles.developer, "full");
-      grant(settings.roles.admin, "operate");
-      grant(settings.roles.serviceBot, "full");
-      grant(settings.roles.media, "full");
-      grant(settings.roles.premium, "full");
-      grant(settings.roles.hosted, "full");
-      grant(settings.roles.vanity, "links");
-      grant(settings.roles.tag, "files");
-    }
-    if (access === "read-only") {
-      grant(settings.roles.manager, "operate");
-      grant(settings.roles.developer, "full");
-      grant(settings.roles.admin, "operate");
-      grant(settings.roles.serviceBot, "full");
-    }
-    if (access === "developer") {
-      grant(settings.roles.manager, "operate");
-      grant(settings.roles.developer, "full");
-      grant(settings.roles.admin, "read");
-    }
-    if (access === "moderation") {
-      grant(settings.roles.manager, "operate");
-      grant(settings.roles.admin, "operate");
-      grant(settings.roles.developer, "read");
-    }
-    if (access === "premium") {
-      grant(settings.roles.manager, "operate");
-      grant(settings.roles.admin, "operate");
-      grant(settings.roles.premium, "full");
-    }
-    if (access === "hosted") {
-      grant(settings.roles.manager, "operate");
-      grant(settings.roles.developer, "full");
-      grant(settings.roles.admin, "operate");
-      grant(settings.roles.hosted, "full");
-    }
-    if (access === "logs" || access === "security") {
-      grant(settings.roles.manager, "read");
-      grant(settings.roles.developer, "read");
-      grant(settings.roles.admin, "read");
-    }
-    if (access === "jailed") {
-      grant(settings.roles.manager, "operate");
-      grant(settings.roles.admin, "operate");
-      grant(settings.roles.developer, "read");
-      grant(settings.roles.quarantine, "full");
-    }
-
-    for (const [roleId, mode] of grants) {
-      if (mode === "operate") overwrites.push({ id: roleId, allow: operate });
-      if (mode === "full") overwrites.push({ id: roleId, allow: full });
-      if (mode === "read") overwrites.push({ id: roleId, allow: read, deny: noWrite });
-      if (mode === "links") overwrites.push({ id: roleId, allow: [...write, PermissionFlagsBits.EmbedLinks], deny: [PermissionFlagsBits.AttachFiles] });
-      if (mode === "files") overwrites.push({ id: roleId, allow: [...write, PermissionFlagsBits.AttachFiles], deny: [PermissionFlagsBits.EmbedLinks] });
-    }
-
-    const quarantineRole = settings.roles.quarantine ? guild.roles.cache.get(settings.roles.quarantine) : undefined;
-    if (quarantineRole && access !== "jailed") {
-      overwrites.push({ id: quarantineRole.id, deny: [PermissionFlagsBits.ViewChannel] });
-    }
-
-    overwrites.push({
-      id: this.client.user!.id,
-      allow: [
-        ...full,
-        PermissionFlagsBits.ManageMessages,
-        PermissionFlagsBits.ManageChannels,
-        PermissionFlagsBits.MoveMembers,
-      ],
-    });
-
-    await channel.permissionOverwrites.set(overwrites, "Liy System role and channel matrix");
   }
 
   private async sendLog(

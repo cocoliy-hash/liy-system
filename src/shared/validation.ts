@@ -397,7 +397,6 @@ const serverContentMessageSchema = z.object({
 });
 
 export const serverContentPatchSchema = z.object({
-  autoPublishOnSetup: z.boolean(),
   messages: z.array(serverContentMessageSchema).length(6),
 }).strict().superRefine((value, context) => {
   const keys = value.messages.map((message) => message.key);

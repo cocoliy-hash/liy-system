@@ -36,6 +36,9 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Verify release integrity
+        run: npm run verify:release
+
       - name: Run demo smoke test
         run: npm run smoke
 

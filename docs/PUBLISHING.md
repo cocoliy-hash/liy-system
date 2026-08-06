@@ -1,19 +1,14 @@
 # Publishing the repository
 
-Before the first push:
+Before pushing a release:
 
 ```bash
+npm ci
 npm run check
-git init
-git add .
 git status
-git commit -m "chore: publish Liy System 3.7.0"
-git branch -M main
-git remote add origin https://github.com/<account>/liy-system.git
-git push -u origin main
 ```
 
-Review `git status` before committing. A public repository must not contain:
+A public repository must not contain:
 
 - `.env` files other than `.env.example`
 - Discord or ngrok credentials
@@ -22,13 +17,26 @@ Review `git status` before committing. A public repository must not contain:
 - ticket transcripts or audit exports
 - host panel configuration containing access tokens
 
+## Publish 3.8.0
+
+From an existing clone:
+
+```bash
+git checkout main
+git pull --ff-only
+git add -A
+git commit -m "feat: release Liy System 3.8.0"
+git push
+
+git tag -a v3.8.0 -m "Liy System 3.8.0"
+git push origin v3.8.0
+```
+
 After pushing:
 
-1. Add a short repository description.
-2. Select the `discord-bot`, `typescript`, `sqlite`, `express` and `self-hosted` topics.
-3. Enable Issues and private vulnerability reporting.
-4. Protect the `main` branch and require the CI check before merging.
-5. Create a `v3.7.0` release from the first public commit.
-6. Attach the deployment ZIP generated during release preparation when users need a direct Pterodactyl upload.
-
-Replace `<account>` with your GitHub username or organization before running the remote command.
+1. Confirm the latest CI workflow is green.
+2. Protect `main` and require the CI check before merging.
+3. Create the `v3.8.0` GitHub release from the tag.
+4. Paste the release section from `CHANGELOG.md` into the GitHub release notes.
+5. Attach the deployment ZIP if users need a direct Pterodactyl upload.
+6. Do not merge dependency updates until their CI run passes independently.
